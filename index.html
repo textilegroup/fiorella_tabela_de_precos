@@ -1,0 +1,3107 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fiorella — Tabela de Preços</title>
+<!-- Login: Central de Acesso Fiorella (chave "fiorella-precos").
+     data-barra="nao": o nome da conta e o Sair ficam no header (Fiorella UI). -->
+<script src="https://textilegroup.github.io/fiorella-login/guard.js"
+        data-app="fiorella-precos" data-barra="nao" data-tema="nao"></script>
+<!-- Design system Fiorella: logo oficial, tema claro/escuro, usuário no topo -->
+<script src="https://textilegroup.github.io/fiorella-ui/fiorella-ui.js?v=1.3.4" defer></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+/* =====================================================================
+   FIORELLA — Tabela de Preços
+   ---------------------------------------------------------------------
+   Visual alinhado ao design system Fiorella UI (fiorella-ui.js): branco
+   predominante, vermelho Fiorella nos detalhes, logo oficial no topo.
+   A estrutura da tela segue a Lista de Preços da Wendell (filtros,
+   orçamento, modo foco, PDF em A4), mas aqui NÃO existe fonte de custo
+   nem coeficiente: os preços são digitados/importados direto na tabela,
+   por ICMS (4, 7, 12 e 18%) e por tabela (1 a 5).
+   Nada de cor solta no corpo do CSS: tudo sai de token.
+   ===================================================================== */
+
+/* ===== Tokens — tema claro (valores do Fiorella UI) ===== */
+:root{
+  --wine:#B5121B; --wine-deep:#8D0E15; --wine-soft:#D9474F;
+  --wine-ink:#B5121B;
+  --bg:#F4F6F8; --card:#FFFFFF; --sunk:#F8FAFB;
+  --ink:#20242A; --ink-2:#4B5563; --ink-3:#66707C;
+  --line:#DFE4E8; --line-2:#EEF1F3;
+  --s1:#B5121B; --s2:#A86105; --s3:#1F5F8B; --s4:#4E7A1E;
+  --pos:#16734B; --neg:#B4232C; --chip:#F8FAFB;
+  --shadow:0 1px 2px rgba(28,37,46,.05),0 8px 24px rgba(28,37,46,.05);
+
+  /* Famílias de produto: só um filete, sempre no vermelho do documento —
+     muda a intensidade, nunca o matiz. */
+  --cat-1-border:var(--wine-ink);
+  --cat-2-border:color-mix(in srgb, var(--wine-ink) 70%, var(--ink-3));
+  --cat-3-border:color-mix(in srgb, var(--wine-ink) 42%, var(--ink-3));
+  --cat-4-border:color-mix(in srgb, var(--wine-ink) 20%, var(--ink-3));
+  --ipi-ink:var(--ink-2); --ipi-border:var(--line);
+  /* campos editáveis (alimentação de preços) */
+  --edit-bg:#FFF7E0; --edit-bg-ok:#E7F4EC; --edit-line:#E8C96B;
+  --overlay:rgba(9,12,16,.55);
+  --num-font:var(--fi-font, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+}
+/* O Fiorella UI troca o tema só pelo data-theme do <html>. */
+:root[data-theme="dark"]{
+  --wine:#D2343C; --wine-deep:#8D0E15; --wine-soft:#EE777F;
+  --wine-ink:#EE777F;
+  --bg:#111418; --card:#191D22; --sunk:#20252B;
+  --ink:#EDF0F3; --ink-2:#C3CAD2; --ink-3:#A5ADB7;
+  --line:#30363D; --line-2:#262B31;
+  --s1:#EE777F; --s2:#E3A74F; --s3:#6EB1DF; --s4:#6E9430;
+  --pos:#56B78A; --neg:#EE777F; --chip:#20252B;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  --edit-bg:#3A3120; --edit-bg-ok:#1E3328; --edit-line:#7A6527;
+  --overlay:rgba(0,0,0,.62);
+}
+
+/* ===== Base ===== */
+*{box-sizing:border-box;}
+/* regras de classe vencem o [hidden] do navegador */
+[hidden]{display:none !important;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:var(--fi-font);
+  font-size:13px;
+  line-height:1.4;
+  -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+  min-height:100vh;
+}
+:focus-visible{outline:2px solid var(--wine-soft); outline-offset:2px;}
+
+/* ===== Shell ===== */
+.page{
+  max-width:1560px; margin:0 auto;
+  padding:12px 16px 40px;
+  display:flex; flex-direction:column; gap:12px;
+  transition:max-width .18s ease;
+}
+/* Com o grupo de simulação aberto surgem colunas a mais: a página se alarga
+   para aproveitar a tela antes de precisar encolher a tabela. */
+.page.wide{ max-width:min(1800px,98vw); padding-left:12px; padding-right:12px; }
+
+/* ===== Card / painel =====
+   O cabeçalho usa margens negativas para encostar nas bordas do card, como
+   o .card-hd do design system, sem exigir um wrapper .card-bd no HTML. */
+.panel{
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:10px;
+  box-shadow:var(--shadow);
+  padding:11px 14px 13px;
+  margin:0;
+}
+.panel-title-row{
+  display:flex; align-items:center; justify-content:space-between;
+  gap:10px; flex-wrap:wrap;
+  margin:-11px -14px 11px;
+  padding:9px 14px 8px;
+  border-bottom:2px solid var(--wine-soft);
+}
+.panel-title{
+  margin:0; font:inherit; font-size:12px; font-weight:700;
+  letter-spacing:.09em; text-transform:uppercase; color:var(--wine-ink);
+}
+
+/* ===== Campos ===== */
+.field-row{display:flex; flex-wrap:wrap; gap:12px 18px; align-items:flex-end;}
+.field{display:flex; flex-direction:column; gap:5px; min-width:0; flex:0 0 auto;}
+.field.grow{flex:1 1 210px;}
+.field-label{
+  font-size:10px; font-weight:700; letter-spacing:.09em;
+  text-transform:uppercase; color:var(--ink-3);
+}
+.field-hint{font-size:11px; color:var(--ink-3); margin-top:1px;}
+
+.segmented{
+  display:inline-flex; background:var(--chip);
+  border:1px solid var(--line); border-radius:8px;
+  padding:2px; gap:2px;
+}
+.segmented button{
+  font:inherit; font-size:12px; font-weight:600;
+  border:0; background:transparent; color:var(--ink-2);
+  padding:5px 11px; border-radius:6px; cursor:pointer;
+  white-space:nowrap; transition:background .15s ease, color .15s ease;
+}
+.segmented button.active,
+.segmented button[aria-pressed="true"]{background:var(--wine); color:#fff;}
+.segmented button:hover:not(.active){color:var(--ink);}
+.segmented button.locked::after{
+  content:""; display:inline-block; width:11px; height:11px;
+  margin-left:5px; vertical-align:-1px; background:currentColor;
+  -webkit-mask:var(--mask-lock) center/contain no-repeat;
+  mask:var(--mask-lock) center/contain no-repeat;
+}
+.segmented.disabled{opacity:.45; pointer-events:none;}
+
+.chipset{display:flex; flex-wrap:wrap; gap:6px;}
+.chip{
+  font:inherit; font-size:12px; font-weight:600;
+  border:1px solid var(--line); background:var(--chip); color:var(--ink-2);
+  padding:5px 11px; border-radius:8px; cursor:pointer;
+  white-space:nowrap; transition:background .15s ease, color .15s ease;
+}
+.chip:hover:not(.active){background:var(--sunk); color:var(--ink);}
+.chip.active{background:var(--wine); border-color:var(--wine); color:#fff;}
+
+.input-box{
+  font:inherit; font-size:12.5px; color:var(--ink);
+  background:var(--card); border:1px solid var(--line);
+  border-radius:8px; padding:6px 9px; width:100%;
+}
+.input-box::placeholder{color:var(--ink-3);}
+.input-box:focus{outline:2px solid var(--wine-soft); outline-offset:-1px; border-color:var(--wine-soft);}
+select.input-box{cursor:pointer;}
+
+.status-pill{
+  font-size:11px; font-weight:600; color:var(--ink-2);
+  background:var(--chip); border:1px solid var(--line);
+  padding:6px 11px; border-radius:8px;
+  display:inline-flex; gap:6px; align-items:center;
+}
+.status-pill.gerencia{
+  color:var(--wine-ink);
+  background:color-mix(in srgb, var(--wine) 9%, transparent);
+  border-color:color-mix(in srgb, var(--wine) 30%, transparent);
+}
+
+/* ===== Botões ===== */
+.btn{
+  font:inherit; font-size:11.5px; font-weight:700; letter-spacing:.04em;
+  border:1px solid transparent; border-radius:8px;
+  padding:7px 13px; cursor:pointer; white-space:nowrap;
+}
+.btn-primary{background:var(--wine); border-color:var(--wine); color:#fff;}
+.btn-primary:hover{background:var(--wine-soft); border-color:var(--wine-soft);}
+.btn-ghost{background:var(--chip); border-color:var(--line); color:var(--ink-2);}
+.btn-ghost:hover{background:var(--sunk); color:var(--ink);}
+.btn-outline{background:transparent; border-color:var(--wine-ink); color:var(--wine-ink);}
+.btn-outline:hover{background:var(--wine); color:#fff;}
+.btn:disabled, .btn-primary:disabled{opacity:.5; cursor:not-allowed; pointer-events:none;}
+
+/* ===== Áreas administrativas =====
+   No design system a área ADM/custos usa o âmbar (--s2) no lugar do vinho,
+   para separar visualmente do que o representante vê. */
+.admin-panel .panel-title-row{border-bottom-color:var(--s2);}
+.admin-panel .panel-title{color:var(--s2);}
+.admin-hint{font-size:11px; color:var(--ink-3); line-height:1.45; margin:0 0 11px;}
+.admin-actions{display:flex; gap:8px; flex-wrap:wrap; align-items:center;}
+.file-btn{position:relative; overflow:hidden;}
+.file-btn input[type=file]{position:absolute; inset:0; opacity:0; cursor:pointer;}
+.admin-msg{font-size:11.5px; font-weight:600; margin-top:10px;}
+.admin-msg.ok{color:var(--pos);}
+.admin-msg.err{color:var(--neg);}
+
+/* ===== Conteúdo / tabelas ===== */
+.print-summary{display:none;}
+.print-summary .icms-badge{
+  display:inline-block; background:var(--wine); color:#fff;
+  padding:3px 14px; border-radius:6px; font-weight:700;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.cat-block{
+  --cat-accent:var(--wine-ink);
+  margin:0 0 12px; padding:0;
+  width:max-content; max-width:100%; overflow:visible;
+  border:1px solid var(--line);
+  border-left:2px solid var(--cat-accent);
+  border-radius:10px;
+}
+.cat-heading{
+  display:flex; align-items:baseline; gap:9px;
+  margin:0; padding:5px 11px 4px;
+  /* Congelado na rolagem, logo abaixo do header fixo. O deslocamento vem de
+     --cat-sticky-top, que o JS recalcula por bloco: no celular o bloco pode
+     estar sob zoom, e aí o top precisa ser dividido pela escala. */
+  position:sticky; z-index:5;
+  top:var(--cat-sticky-top, var(--hdr-h, 58px));
+  background:var(--card);
+  border-bottom:1px solid var(--line);
+}
+/* Sem overflow:hidden no card, o fundo da última linha encostaria no canto
+   quadrado; o arredondamento passa para ela. */
+.price-table tbody tr:last-child td:first-child{border-bottom-left-radius:9px;}
+.price-table tbody tr:last-child td:last-child{border-bottom-right-radius:9px;}
+.cat-heading h2{
+  margin:0; font:inherit; font-size:11px; font-weight:700;
+  letter-spacing:.09em; text-transform:uppercase; color:var(--cat-accent);
+}
+.cat-count{
+  margin-left:auto; padding-left:24px;
+  font-size:10px; color:var(--ink-2); letter-spacing:.03em;
+  font-variant-numeric:tabular-nums;
+}
+
+/* Cada família de produtos é identificada apenas pelo filete da esquerda e
+   pelo tom do título. Sem faixa de fundo em lugar nenhum. */
+.cat-block[data-catcolor="6"]{--cat-accent:var(--cat-6-border);}
+.cat-block[data-catcolor="7"]{--cat-accent:var(--cat-7-border);}
+.cat-block[data-catcolor="8"]{--cat-accent:var(--cat-8-border);}
+.cat-block[data-catcolor="9"]{--cat-accent:var(--cat-9-border);}
+
+/* ===== Tabela de preços =====
+   Colunas justas ao texto: a tabela tem a largura do próprio conteúdo e o
+   card acompanha (.cat-block é width:max-content). Nada de esticar "Cor" ou
+   os preços só porque sobra tela. Os poucos valores em ch abaixo existem
+   para que todas as famílias fiquem com as MESMAS colunas — sem eles, cada
+   tabela teria uma largura, e a borda direita dos cards ficaria irregular. */
+table.price-table{
+  width:auto; table-layout:auto;
+  border-collapse:separate; border-spacing:0;
+  background:transparent;
+  border:0; border-radius:0;
+  font-size:12px;
+}
+/* Cada tipo de coluna tem um piso em px, calculado para caber o conteúdo mais
+   largo do catálogo. Como o piso é maior que o conteúdo de qualquer família,
+   todas as tabelas saem com as MESMAS colunas e a borda direita dos cards fica
+   alinhada. Em px, não em ch: o ch de um th (9,5px) é outro tamanho do ch de
+   uma célula (12px), e o cálculo viraria adivinhação. */
+.price-table th.code-col{min-width:132px;}                     /* código: 7GCP120HPF 0100 */
+.price-table th.color-col{min-width:110px;}                    /* cor: Branco Óptico */
+.price-table th:not(.left):not(.ipi-col):not(.cost-col):not(.sim-col):not(.adm-col){min-width:74px;}
+.price-table th.cost-col{min-width:74px;}
+.price-table th.ipi-col{min-width:58px;}
+.price-table thead th{
+  background:transparent; color:var(--ink-2);
+  font:inherit; font-size:9.5px; font-weight:700;
+  letter-spacing:.08em; text-transform:uppercase;
+  text-align:right; padding:5px 10px 4px; white-space:nowrap;
+  border-bottom:1px solid var(--line);
+  vertical-align:bottom;
+}
+.price-table thead th.left{text-align:left;}
+.price-table thead th .tier-pct{
+  display:block; font-size:10px; font-weight:700;
+  letter-spacing:.02em; color:var(--ink); margin-top:1px;
+}
+.price-table tbody td{
+  padding:5px 10px; text-align:right; white-space:nowrap;
+  border-top:1px solid var(--line-2);
+  font-family:var(--num-font);
+  font-weight:500; color:var(--ink);
+}
+.price-table tbody tr:first-child td{border-top:0;}
+.price-table tbody td.code,
+.price-table tbody td.color-cell,
+.price-table tbody td.commission-label{text-align:left;}
+/* O peso base 500 das linhas não pode apagar o destaque do código, do preço
+   e dos números com tom próprio: eles precisam de especificidade equivalente. */
+.price-table tbody td.code,
+.price-table tbody td.price,
+.price-table tbody td.ipi,
+.price-table tbody td.sim-margin,
+.price-table tbody td.sim-out{font-weight:700;}
+.price-table tbody td.cost-col{font-weight:600;}
+/* Zebra discreta: um véu de tinta, não uma barra. */
+.price-table tbody tr:nth-child(even) td{
+  background:color-mix(in srgb, var(--ink) 2.5%, transparent);
+}
+.price-table tbody tr:hover td{background:color-mix(in srgb, var(--wine) 5%, transparent);}
+
+/* Comissões abaixo dos produtos, na própria tabela, respeitando as colunas */
+.price-table tbody tr.commission-row td{
+  background:transparent;
+  border-top:1px solid var(--line);
+  padding-top:7px; padding-bottom:8px;
+  font-weight:700; color:var(--cat-accent);
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+tr.commission-row td.commission-label{
+  text-align:left; text-transform:uppercase;
+  font-size:9.5px; font-weight:700; letter-spacing:.08em;
+  font-family:var(--fi-font); color:var(--ink-2);
+}
+tr.commission-row td.commission-value{text-align:right;}
+
+td.code{
+  font-family:var(--fi-font);
+  font-weight:700; font-size:12px; color:var(--ink); white-space:nowrap;
+  letter-spacing:.01em;
+}
+td.color-cell{
+  font-family:var(--fi-font);
+  font-size:11.5px; color:var(--ink-2); white-space:nowrap;
+}
+td.color-cell .swatch{
+  display:inline-block; width:8px; height:8px; border-radius:50%;
+  margin-right:6px; border:1px solid var(--line); vertical-align:middle;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);
+}
+td.price{font-size:12.5px; font-weight:700; text-align:right; white-space:nowrap;}
+
+/* IPI: sem fundo — só um filete de separação e o texto em tom secundário */
+td.ipi{
+  text-align:right; font-size:12px; font-weight:700; white-space:nowrap;
+  color:var(--ipi-ink); background:transparent;
+  border-left:1px solid var(--ipi-border);
+}
+th.ipi-col{
+  color:var(--ipi-ink); background:transparent;
+  border-left:1px solid var(--ipi-border);
+}
+td.commission-value.ipi-col{background:transparent; color:var(--ipi-ink);}
+
+/* ===== Seleção de itens/colunas para orçamento ===== */
+.quote-actions{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:11px;}
+.quote-count{font-size:11.5px; font-weight:700; color:var(--wine-ink);}
+/* Botão "marcar/limpar toda a coluna" no cabeçalho de cada tabela de preço.
+   Fica acima do rótulo da coluna e some na impressão. */
+.col-pick{
+  display:block; margin:0 0 3px auto;
+  font:inherit; font-size:8px; font-weight:700; letter-spacing:.06em;
+  text-transform:uppercase; white-space:nowrap;
+  border:1px solid var(--line); border-radius:20px;
+  background:transparent; color:var(--ink-2);
+  padding:1px 7px; cursor:pointer; line-height:1.5;
+  transition:border-color .12s ease, color .12s ease;
+}
+.col-pick:hover{border-color:var(--wine-ink); color:var(--wine-ink);}
+.col-pick.on{border-color:var(--wine-ink); color:var(--wine-ink);
+  background:color-mix(in srgb, var(--wine) 8%, transparent);}
+
+th.sel-col, td.sel-col{
+  width:34px; text-align:center !important;
+  padding-left:6px !important; padding-right:6px !important;
+}
+input.sel-check{width:15px; height:15px; accent-color:var(--wine); cursor:pointer; vertical-align:middle;}
+/* Linha escolhida: um véu, não um bloco de cor */
+tr.row-selected td{background:color-mix(in srgb, var(--wine) 4%, transparent) !important;}
+
+/* ===== Célula escolhida para o orçamento =====
+   Contorno, nunca preenchimento: a marcação é uma referência de borda na cor
+   do documento. */
+td.pick-cell{cursor:pointer; position:relative;
+  transition:box-shadow .12s ease, color .12s ease, background .12s ease;}
+td.pick-cell:not(.picked):hover{
+  background:color-mix(in srgb, var(--wine) 8%, transparent) !important;
+  box-shadow:inset 0 0 0 1px var(--line);
+}
+/* Marcado: contorno + número na cor do documento. Sem preenchimento chapado e
+   sem símbolo dentro da célula — quem confirma a ação é o aviso de marcação. */
+td.pick-cell.picked{
+  background:color-mix(in srgb, var(--wine) 7%, transparent) !important;
+  color:var(--wine-ink) !important; font-weight:700;
+  box-shadow:inset 0 0 0 1.5px var(--wine-ink);
+}
+td.pick-cell.picked::after{content:none;}
+td.sim-pick{text-align:right;}
+td.sim-pick.picked{background:color-mix(in srgb, var(--wine) 7%, transparent) !important;}
+td.sim-pick.picked::after{content:none;}
+button.pick-dot{
+  width:16px; height:16px; margin-right:3px; vertical-align:middle;
+  border:1px solid var(--line); border-radius:50%;
+  background:var(--card); color:transparent;
+  font-size:11px; font-weight:700; line-height:1; cursor:pointer; padding:0;
+  display:inline-grid; place-items:center;
+}
+button.pick-dot .ico{width:9px; height:9px; stroke-width:2.4;}
+td.sim-pick.picked button.pick-dot{border-color:var(--wine-ink); color:var(--wine-ink);}
+button.pick-dot:hover{border-color:var(--wine-ink); color:var(--wine-ink);}
+
+/* ===== Painel recolhível genérico (bloco "Orçamento") =====
+   Recolhido mostra só o título e o botão de expandir. */
+.collapse-head{margin-bottom:-11px; padding-bottom:9px; border-bottom:1px solid transparent;}
+.collapse-head.open{margin-bottom:11px; padding-bottom:8px; border-bottom:2px solid var(--wine-soft);}
+.collapse-toggle{
+  display:flex; align-items:center; gap:9px; flex:1 1 auto; min-width:0;
+  background:transparent; border:0; padding:0; cursor:pointer; text-align:left;
+}
+.collapse-toggle .panel-title{margin:0;}
+.collapse-chevron{
+  color:var(--wine-ink); font-size:12px; line-height:1;
+  transition:transform .15s ease; flex:0 0 auto;
+}
+.collapse-toggle[aria-expanded="true"] .collapse-chevron{transform:rotate(90deg);}
+.collapse-btn{
+  margin-left:auto; flex:0 0 auto;
+  font:inherit; font-size:11px; font-weight:700; letter-spacing:.04em;
+  color:var(--wine-ink); background:transparent; border:1px solid var(--wine-ink);
+  padding:5px 12px; border-radius:8px; white-space:nowrap;
+}
+.collapse-toggle[aria-expanded="true"] .collapse-btn{
+  color:#fff; background:var(--wine); border-color:var(--wine);
+}
+.collapse-badge{
+  flex:0 0 auto; font-size:11px; font-weight:700; color:var(--wine-ink);
+  background:color-mix(in srgb, var(--wine) 9%, transparent);
+  border:1px solid color-mix(in srgb, var(--wine) 26%, transparent);
+  padding:3px 10px; border-radius:20px; white-space:nowrap;
+}
+.collapse-badge:empty{display:none;}
+.collapse-body[hidden]{display:none;}
+
+.empty-state{text-align:center; padding:44px 20px; color:var(--ink-3); font-size:12.5px;}
+
+/* ===== Rodapé de condições ===== */
+.footnotes{
+  margin-top:0;
+  background:var(--wine-deep);
+  color:#F2E4E6;
+  border-radius:10px;
+  padding:12px 14px;
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  gap:10px 16px;
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.footnote-item .flabel{
+  font-size:9.5px; font-weight:700; letter-spacing:.08em;
+  text-transform:uppercase; color:#E3A8AF; margin-bottom:3px;
+}
+.footnote-item .fval{font-size:11.5px; line-height:1.45;}
+
+.hub-footer{text-align:center; padding:18px; font-size:11px; color:var(--ink-3);}
+
+/* ===== Modal de senha ===== */
+.modal-overlay{
+  position:fixed; inset:0; z-index:98;
+  display:grid; place-items:center; padding:18px;
+  background:var(--overlay); backdrop-filter:blur(2px);
+}
+.modal-overlay[hidden]{display:none;}
+.modal-box{
+  background:var(--card); border:1px solid var(--line);
+  border-radius:12px; padding:22px 20px 18px;
+  width:min(380px,100%);
+  box-shadow:0 8px 40px rgba(0,0,0,.28);
+}
+.modal-box h3{
+  margin:0 0 6px; font:inherit; font-size:12px; font-weight:700;
+  letter-spacing:.09em; text-transform:uppercase; color:var(--wine-ink);
+  display:flex; align-items:center; gap:7px;
+}
+.modal-box p{font-size:12px; color:var(--ink-2); line-height:1.45; margin:0 0 14px;}
+.modal-actions{display:flex; gap:8px; margin-top:14px;}
+.modal-actions .btn{flex:1;}
+.pw-error{color:var(--neg); font-size:11.5px; font-weight:600; margin-top:9px; display:none;}
+
+
+/* ===== Iconografia: SVG de traço fino, herdando a cor do texto ===== */
+.ico{
+  width:15px; height:15px; flex:none; display:inline-block; vertical-align:-3px;
+  fill:none; stroke:currentColor; stroke-width:1.5;
+  stroke-linecap:round; stroke-linejoin:round;
+}
+.ico.sm{width:12px; height:12px; vertical-align:-2px;}
+.btn .ico{margin-right:5px;}
+.collapse-chevron .ico, .sim-chevron .ico{width:13px; height:13px; vertical-align:-2px;}
+/* Máscaras usadas onde só existe pseudo-elemento (sem nó para um <svg>) */
+:root{
+  --mask-check:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 12.5 5 5 10-11"/></svg>');
+  --mask-lock:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>');
+}
+
+/* ===== Coluna de administração (só Gerência, nunca no papel) =====
+   Olho = aparece ou não na tabela do Representante. Setas = ordem dentro da
+   família. As duas coisas vivem no banco, não no navegador: o que o gestor
+   decide aqui é o que o representante abre depois. */
+th.adm-col, td.adm-col{
+  width:71px; min-width:71px; white-space:nowrap; text-align:left !important;
+  padding-left:6px !important; padding-right:3px !important;
+}
+.adm-ctl{display:inline-flex; align-items:center; gap:1px;}
+.adm-ctl button{
+  display:inline-grid; place-items:center;
+  width:21px; height:21px; padding:0;
+  border:1px solid transparent; border-radius:6px;
+  background:transparent; color:var(--ink-3); cursor:pointer;
+  transition:color .12s ease, background .12s ease, border-color .12s ease;
+}
+.adm-ctl button:hover:not(:disabled){
+  color:var(--wine-ink);
+  background:color-mix(in srgb, var(--wine) 9%, transparent);
+  border-color:color-mix(in srgb, var(--wine) 26%, transparent);
+}
+.adm-ctl button:disabled{opacity:.22; cursor:default;}
+.adm-ctl button.ocupado{opacity:.4; cursor:progress;}
+.adm-ctl .adm-eye.off{color:var(--neg);}
+.adm-ctl .ico{width:13px; height:13px;}
+.adm-ctl .adm-move .ico{width:11px; height:11px;}
+/* Linha que o representante não vê: fica em segundo plano, mas legível */
+tr.row-oculto td{opacity:.48;}
+tr.row-oculto td.adm-col{opacity:1;}
+tr.row-oculto td.code{text-decoration:line-through; text-decoration-thickness:1px;}
+
+/* ===== Aviso de marcação de célula (toast) ===== */
+#toastWrap{
+  position:fixed; left:50%; bottom:20px; transform:translateX(-50%);
+  z-index:120; display:flex; flex-direction:column; align-items:center;
+  gap:8px; pointer-events:none; width:max-content; max-width:calc(100vw - 24px);
+}
+.toast{
+  display:flex; align-items:center; gap:9px;
+  background:var(--card); color:var(--ink);
+  border:1px solid var(--line); border-left:3px solid var(--wine-ink);
+  border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18);
+  padding:9px 14px; font-size:12px; font-weight:600; letter-spacing:.01em;
+  white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;
+  animation:toast-in .18s ease both;
+}
+.toast .ico{color:var(--wine-ink);}
+.toast b{font-weight:700; font-family:var(--num-font);}
+.toast .tsep{color:var(--ink-3); font-weight:400;}
+.toast .tcount{
+  margin-left:2px; padding-left:9px; border-left:1px solid var(--line);
+  font-size:11px; font-weight:700; color:var(--ink-3);
+  font-variant-numeric:tabular-nums;
+}
+.toast.off{border-left-color:var(--ink-3);}
+.toast.off .ico{color:var(--ink-3);}
+.toast.leaving{animation:toast-out .16s ease both;}
+@keyframes toast-in{from{opacity:0; transform:translateY(10px) scale(.98);} to{opacity:1; transform:none;}}
+@keyframes toast-out{to{opacity:0; transform:translateY(6px) scale(.98);}}
+@media (prefers-reduced-motion:reduce){.toast,.toast.leaving{animation:none;}}
+
+/* ===== Celular: a tabela continua tabela =====
+   A "Tabela completa" é sempre linha e coluna, em qualquer largura: o
+   ajuste automático (fitTablesToScreen) encolhe cada bloco de categoria
+   até caber na tela, sem reformatar nada. Quando o corpo fica pequeno
+   demais para ler, o caminho é o Modo foco, que mostra um item por vez em
+   tamanho grande — é para isso que ele existe.
+   Abaixo ficam só os alvos de toque e os tamanhos de cabeçalho. */
+@media screen and (max-width:720px){
+  .cat-block{width:auto;}
+  .cat-heading{padding:6px 10px 5px;}
+  .cat-heading h2{font-size:11px; letter-spacing:.06em;}
+  .cat-count{font-size:9.5px;}
+  /* Alvos de toque dos controles que ficam dentro da tabela */
+  .adm-ctl button{width:24px; height:24px;}
+  input.sim-input{width:66px; font-size:11px; padding:3px 5px; border-radius:6px;}
+  input.sim-input.sim-comm, input.sim-input.sim-margin-in{width:52px;}
+  button.sim-clear{width:14px; height:14px; font-size:8px;}
+  button.pick-dot{width:14px; height:14px; margin-right:3px;}
+
+  /* Cabeçalho do painel recolhível: título numa linha, contador e botão na
+     linha de baixo — em vez de espremer o título em três linhas. */
+  .collapse-toggle{flex-wrap:wrap; row-gap:7px;}
+  .collapse-toggle .panel-title{flex:1 1 auto; min-width:0;}
+  .collapse-badge{order:2;}
+  .collapse-btn{order:3;}
+  /* O aviso precisa caber na largura do celular: quebra em duas linhas em vez
+     de vazar pela borda. */
+  #toastWrap{bottom:14px; left:12px; right:12px; transform:none;
+    width:auto; max-width:none; align-items:stretch;}
+  .toast{
+    font-size:12px; padding:9px 12px;
+    white-space:normal; flex-wrap:wrap; row-gap:2px;
+  }
+  .toast .tcount{margin-left:auto; padding-left:0; border-left:0;}
+}
+/* Telas bem estreitas: só aperta as margens da página */
+@media screen and (max-width:430px){
+  .page{padding-left:7px; padding-right:7px;}
+}
+
+@media screen and (max-width:640px){
+  .page{padding:10px 10px 30px; gap:10px;}
+  .panel{padding:10px 11px 12px;}
+  .panel-title-row{margin:-10px -11px 10px; padding:8px 11px 7px;}
+  .collapse-head{margin-bottom:-10px;}
+  .collapse-head.open{margin-bottom:10px;}
+  .brand-text h1{font-size:16px;}
+  .logo-badge{width:32px; height:32px;}
+  /* A tabela continua com o mesmo layout do desktop — o JS encolhe cada
+     bloco de categoria (via CSS zoom) até caber na largura da tela,
+     em vez de reformatar em "cards" empilhados. */
+  .cat-block{transform-origin:top left;}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important;}}
+
+/* ===== Impressão: A4 RETRATO, tudo em UMA página, números na maior fonte
+   possível. Os tamanhos abaixo são fixos e calibrados para o catálogo
+   completo (43 produtos + 4 famílias) caber em uma folha. ===== */
+@page{size:A4 portrait; margin:8mm;}
+@media print{
+  /* A impressão é sempre no tema claro, mesmo com dark mode ligado. */
+  :root, :root[data-theme="dark"], :root:not([data-theme="light"]){
+    --wine:#B5121B; --wine-deep:#8D0E15; --wine-soft:#D9474F;
+    --bg:#FFFFFF; --card:#FFFFFF; --sunk:#F5F4F2;
+    --ink:#26252A; --ink-2:#5A555C; --ink-3:#8B858E;
+    --line:#C9C5C1; --line-2:#E3E0DD;
+    --s1:#9E2438; --s2:#B8801F; --s3:#1E6FB8; --s4:#4E7A1E;
+    --pos:#16734B; --neg:#B4232C; --chip:#F2F0ED; --wine-ink:#B5121B;
+    --cat-1-border:#B5121B; --cat-2-border:#7F2B31;
+    --cat-3-border:#5E5F66; --cat-4-border:#8A8D94;
+    --ipi-ink:#5A555C; --ipi-border:#C9C5C1;
+    --cost-ink:#8B858E; --cost-border:#DAD7D3;
+  }
+  /* A calibração de "tudo em uma página" depende de entrelinha curta e de
+     bordas colapsadas — o line-height 1.4 da tela custaria uma folha extra. */
+  body{background:#fff; line-height:1.2;}
+  .no-print{display:none !important;}
+  /* Simulação de câmbio no papel: o valor simulado desce sob o número
+     vigente, em vermelho e menor — mesma leitura da tela. */
+  span.usd-conv{
+    display:block !important; margin-top:0; line-height:1;
+    font-size:8px; font-weight:700; letter-spacing:0;
+    color:#A33A2A !important;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  .usd-print-tag{color:#A33A2A !important; white-space:nowrap;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .fi-topbar{
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+    background:var(--wine) !important; padding:6px 10px; position:static;
+  }
+  .cat-heading{position:static !important; background:transparent !important;}
+  .logo-badge{width:34px; height:34px; border-width:1px; padding:2px;}
+  .brand-text h1{font-size:15px !important; margin:0;}
+  .brand-text p{font-size:9px;}
+  .page{padding:0; gap:0; max-width:none; display:block;}
+  .panel{box-shadow:none; border:none; padding:0; margin:0;}
+  /* Título da tabela com o ICMS aplicável em destaque */
+  .print-summary{
+    display:block; font-size:16px; font-weight:700;
+    color:var(--wine-deep); text-align:center;
+    text-transform:uppercase; letter-spacing:.06em;
+    margin:4px 0 5px; padding-bottom:3px;
+    border-bottom:3px solid var(--wine);
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  .print-summary .icms-badge{font-size:16px; padding:3px 13px;}
+  /* Blocos de categoria compactos */
+  .cat-block{margin:0 0 3.5px; break-inside:avoid-page; overflow:visible;
+    border:0; border-left:2.5px solid var(--cat-accent); border-radius:0;}
+  .cat-heading{margin:0; padding:1.5px 7px; border-radius:0;
+    border-bottom:.75pt solid var(--cat-accent); background:transparent;}
+  .cat-heading h2{font-size:11.5px; letter-spacing:.07em; line-height:1.15;
+    color:var(--cat-accent) !important;}
+  .cat-count{font-size:9px;}
+  /* Tabelas: fonte máxima que ainda cabe numa página A4 retrato */
+  table.price-table{border-collapse:collapse; border-radius:0; border:0; width:100%;}
+  .price-table thead th{
+    color:#000 !important; font-size:8.5px; padding:1.6px 4px; line-height:1.15;
+    background:transparent !important;
+    border-bottom:.75pt solid #999; letter-spacing:.03em;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  .price-table thead th .tier-pct{font-size:9.5px; margin-top:0; color:#000 !important;}
+  .price-table tbody td{padding:1px 4px; font-size:10.5px; line-height:1.15;
+    border-top:.4pt solid #ddd;}
+  .price-table tbody tr:first-child td{border-top:0;}
+  .price-table tbody tr:nth-child(even) td{background:#f7f7f7 !important;}
+  .price-table tbody tr:hover td{background:transparent;}
+  .price-table tbody tr.commission-row td{
+    background:transparent !important; padding-top:1.2px; padding-bottom:1.2px;
+    border-top:.75pt solid #999; color:#B5121B !important;
+  }
+  td.code{font-size:10.5px;}
+  td.color-cell{font-size:10px;}
+  td.color-cell .swatch{width:7px; height:7px; margin-right:4px;}
+  td.price{font-size:12px;}   /* os números — maior fonte da tabela */
+  /* Com a simulação ligada a tabela tem o dobro de números. Tudo encolhe
+     um degrau para a folha continuar sendo uma só. */
+  body.usd-simulando .price-table tbody td{padding-top:0; padding-bottom:0;
+    line-height:1.08;}
+  body.usd-simulando td.price{font-size:9.5px;}
+  body.usd-simulando td.code{font-size:9px;}
+  body.usd-simulando td.color-cell{font-size:8.5px;}
+  body.usd-simulando td.cost-col{font-size:8px;}
+  body.usd-simulando td.cogs-col{font-size:7.5px; line-height:1;}
+  body.usd-simulando td.cogs-col b.cogs-fonte{font-size:7.5px;}
+  body.usd-simulando td.cogs-col span.cogs-usd{font-size:6.5px;}
+  body.usd-simulando td.ipi{font-size:8px;}
+  body.usd-simulando span.usd-conv{font-size:7.5px;}
+  body.usd-simulando .price-table thead th{font-size:7.5px; padding:1.2px 4px;}
+  body.usd-simulando .price-table thead th .tier-pct{font-size:8.5px;}
+  body.usd-simulando .cat-heading h2{font-size:10.5px;}
+  body.usd-simulando tr.commission-row td{font-size:9px; padding:1px 4px;}
+  tr.commission-row td{font-size:10.5px; padding:1.4px 4px; line-height:1.15;}
+  tr.commission-row td.commission-label{font-size:8.5px;}
+  tr{break-inside:avoid;}
+  /* Rodapé de condições — compacto, e sem a referência em USD */
+  .footnotes{
+    background:#fff !important; color:#000 !important;
+    border:1px solid #999; border-radius:0;
+    padding:2.5px 8px; gap:2px 10px; margin-top:3px; break-inside:avoid;
+    grid-template-columns:repeat(4,1fr);
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  .footnote-item .flabel{color:#555 !important; font-size:7px; margin-bottom:1px;}
+  .footnote-item .fval{color:#000 !important; font-size:8px; line-height:1.25;}
+  .footnote-item.usd-item{display:none !important;}
+  /* As colunas de simulação existem só na tela da Gerência — nunca no PDF. */
+  .sim-col{display:none !important;}
+  .sim-col span.usd-conv{display:none !important;}
+  .sim-legend{display:none !important;}
+  .col-pick{display:none !important;}
+  /* Na tela o card tem a largura da tabela; no papel ele ocupa a folha, em
+     tamanho natural — sem o zoom que a adaptação ao celular aplica. */
+  .cat-block{width:auto !important; zoom:1 !important;}
+  /* Item oculto para o representante não entra na folha: o PDF é a lista de
+     preços, não o cadastro. Na tela da Gerência ele continua, riscado. */
+  tr.row-oculto{display:none !important;}
+  /* Nada de destaque de seleção no PDF: o realce de escolha é só de tela.
+     Especificidade alta de propósito — as regras de tela usam !important. */
+  .price-table tbody tr.row-selected td,
+  .price-table tbody tr.row-selected{background:transparent !important;
+    box-shadow:none !important;}
+  .price-table tbody td.pick-cell.picked,
+  td.pick-cell.picked{
+    background:transparent !important; color:inherit !important;
+    box-shadow:none !important; font-weight:700;
+  }
+  td.pick-cell.picked::after{content:none !important;}
+  #toastWrap{display:none !important;}
+  /* IPI mantém o tom próprio na impressão */
+  td.ipi{
+    font-size:9.5px; font-weight:700;
+    color:#5A555C !important; background:transparent !important;
+    border-left:.4pt solid #bbb;
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  th.ipi-col{
+    color:#5A555C !important; background:transparent !important;
+    border-left:.4pt solid #bbb;
+  }
+  td.commission-value.ipi-col{background:transparent !important; color:#5A555C !important;}
+  /* Custo (só Gerência) mantém o cinza claro na impressão */
+  td.cost-col{
+    font-size:9.5px; font-weight:600;
+    color:#6B6A6F !important; background:transparent !important;
+    border-left:.4pt solid #bbb;
+  }
+  th.cost-col{
+    color:#6B6A6F !important; background:transparent !important;
+    border-left:.4pt solid #bbb;
+  }
+  td.commission-value.cost-col{background:transparent !important; color:#6B6A6F !important;}
+  /* COGS (só Gerência): a fonte de custo eleita e a taxa de USD em que ela
+     foi montada. Duas linhas curtas, para a coluna roubar pouca largura. */
+  td.cogs-col{
+    font-size:8.5px; font-weight:700; line-height:1.08;
+    color:#6B6A6F !important; background:transparent !important;
+    border-left:.4pt solid #bbb;
+  }
+  th.cogs-col{
+    color:#6B6A6F !important; background:transparent !important;
+    border-left:.4pt solid #bbb;
+  }
+  td.cogs-col b.cogs-fonte{font-size:7.5px; line-height:1; color:#3A3940 !important;}
+  td.cogs-col span.cogs-usd{font-size:6.5px; line-height:1; font-weight:600;
+    color:#6B6A6F !important;}
+  td.commission-value.cogs-col{background:transparent !important; color:#6B6A6F !important;}
+}
+
+/* ===== Consulta por item ==========================================
+   Uma janela própria, por cima da tela, com a busca dentro: o usuário
+   escolhe os itens, consulta as fichas em corpo grande e fecha para
+   voltar à tabela. Pensada para o celular — ocupa a tela inteira e
+   rola só na vertical. */
+.foco-modal{
+  position:fixed; inset:0; z-index:300; background:var(--bg);
+  display:flex; flex-direction:column;
+  height:100vh; height:100dvh;   /* dvh: não pula com a barra do navegador */
+  /* só rolagem vertical: sem pinça e sem zoom de toque duplo aqui dentro */
+  touch-action:pan-y;
+}
+.foco-modal[hidden]{display:none !important;}
+/* Tela exclusiva: o resto do sistema sai de cena, não fica por baixo. */
+body.foco-aberto{overflow:hidden;}
+body.foco-aberto .fi-topbar,
+body.foco-aberto main.page,
+body.foco-aberto .hub-footer{display:none !important;}
+.foco-box{
+  background:var(--bg); width:100%; height:100%; max-width:none;
+  display:flex; flex-direction:column; overflow:hidden;
+}
+/* A régua interna: o conteúdo usa a largura toda, com um limite para não
+   esticar além da conta em monitor largo. */
+.foco-lim{width:100%; max-width:1400px; margin:0 auto;}
+.foco-box-top{
+  flex:none; padding:11px 14px; color:#fff;
+  background:linear-gradient(100deg, var(--wine-deep), var(--wine));
+}
+.foco-top-lim{display:flex; align-items:center; gap:12px;}
+.foco-top-txt{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px;}
+.foco-box-top h3{
+  margin:0; font-size:16px; font-weight:800; letter-spacing:.08em; text-transform:uppercase;
+}
+.foco-contexto{
+  font-size:14.5px; font-weight:600; letter-spacing:.02em;
+  color:rgba(255,255,255,.78); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+button.foco-voltar{
+  flex:none; display:flex; align-items:center; gap:7px; cursor:pointer;
+  padding:9px 15px 9px 12px; border-radius:9px;
+  border:1px solid rgba(255,255,255,.45); background:rgba(0,0,0,.18); color:#fff;
+  font:inherit; font-size:14.5px; font-weight:700; letter-spacing:.02em;
+  white-space:nowrap;
+}
+button.foco-voltar .ico{width:16px; height:16px; flex:none;}
+button.foco-voltar:hover{background:#fff; color:var(--wine); border-color:#fff;}
+/* Em tela estreita fica só "Voltar": o resto do rótulo roubaria a linha
+   inteira do cabeçalho. */
+@media (max-width:520px){
+  .fv-longo{display:none;}
+  button.foco-voltar{padding:8px 13px 8px 10px; font-size:14px;}
+}
+.foco-box-busca{
+  flex:none; padding:12px 14px; background:var(--card);
+  border-bottom:1px solid var(--line);
+}
+.foco-busca-lim{display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap;}
+.foco-campo{flex:1 1 220px; min-width:0; display:block;}
+.foco-campo > span,
+.foco-icms-campo > span{
+  display:block; margin-bottom:5px;
+  font-size:13.5px; font-weight:700; letter-spacing:.07em;
+  text-transform:uppercase; color:var(--ink-3);
+}
+.foco-campo input{
+  width:100%; box-sizing:border-box; font:inherit; font-size:20px;
+  color:var(--ink); background:var(--card);
+  border:1px solid var(--line); border-radius:9px; padding:10px 12px;
+}
+.foco-campo input:focus{outline:2px solid var(--wine-ink); outline-offset:-1px;}
+/* O painel de filtros fica fora de cena nesta tela, então o ICMS e a
+   chave da taxa vêm junto. */
+.foco-icms-campo{flex:none;}
+.foco-usd{flex:none; align-self:center; padding-top:14px;}
+.foco-usd[hidden]{display:none !important;}
+.foco-usd .usd-rotulo{font-size:13px;}
+.foco-usd .usd-campo input{width:88px; font-size:15px;}
+#focoIcms button{font-size:16px; padding:9px 16px;}
+.foco-icms-campo[hidden]{display:none !important;}
+.foco-box-corpo{
+  flex:1; min-width:0; min-height:0; padding:14px;
+  overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch;
+}
+.foco-wrap{max-width:100%; margin:0; min-width:0;}
+.foco-box, .foco-box-top, .foco-box-busca{min-width:0;}
+.foco-tier, .foco-sim, .foco-sim-grid, .foco-cost{min-width:0;}
+/* Uma ficha por linha, sempre, ocupando a largura inteira. Várias fichas
+   ficam em sequência na vertical — nunca lado a lado. */
+.foco-grade{display:grid; gap:14px; grid-template-columns:minmax(0,1fr); align-items:start;}
+.foco-card{max-width:100%; min-width:0;}
+/* O corpo tem uma régua mais curta que o resto: uma ficha de 1400px de
+   largura não se lê. No celular isso não chega a valer. */
+.foco-box-corpo .foco-lim{max-width:900px;}
+/* Celular: de ponta a ponta. */
+@media (max-width:560px){
+  .foco-box-corpo{padding:0;}
+  .foco-grade{gap:10px;}
+  .foco-card{border-radius:0; border-left:0; border-right:0;}
+  .foco-pick{padding:12px 12px 0;}
+  .foco-hint{margin:12px;}
+}
+@media (max-width:359px){
+  .foco-sim-grid{grid-template-columns:minmax(0,1fr);}
+}
+.foco-hint{
+  background:var(--card); border:1px dashed var(--line); border-radius:14px;
+  padding:30px 22px; text-align:center; display:grid; gap:7px; justify-items:center;
+}
+.foco-hint .ico{width:26px; height:26px; color:var(--ink-3); margin-bottom:2px;}
+.foco-hint b{font-size:20px; font-weight:800; color:var(--ink); letter-spacing:.01em;}
+.foco-hint span{font-size:17.5px; color:var(--ink-2); line-height:1.5; max-width:40ch;}
+
+/* Itens já escolhidos: minicards com ✕, logo abaixo da busca */
+.foco-chosen{display:flex; flex-wrap:wrap; gap:6px; margin-top:9px;}
+.fc-chip{
+  display:inline-flex; align-items:center; gap:7px; max-width:100%;
+  background:var(--sunk); border:1px solid var(--line); border-radius:999px;
+  padding:4px 5px 4px 11px;
+  font-family:var(--num-font);
+  font-size:17.5px; font-weight:800; color:var(--ink);
+}
+.fc-chip .swatch{
+  display:inline-block; width:9px; height:9px; border-radius:50%; flex:none;
+  border:1px solid var(--line); box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);
+}
+button.fc-x{
+  border:0; background:var(--card); color:var(--ink-3); cursor:pointer;
+  width:19px; height:19px; border-radius:50%; flex:none; padding:0;
+  font:700 11px/1 var(--fi-font);
+  display:inline-flex; align-items:center; justify-content:center;
+}
+button.fc-x:hover{background:var(--wine); color:#fff;}
+
+.foco-pick{
+  display:grid; gap:8px; margin-bottom:14px; max-width:720px;
+  /* Coluna presa à largura disponível: sem isso o grid cresce até o
+     min-content do item mais largo e vaza a tela do celular. */
+  grid-template-columns:minmax(0,1fr);
+  /* Com o catálogo inteiro aberto, a lista rola dentro de si mesma — as
+     fichas já escolhidas continuam logo abaixo. */
+  max-height:52vh; overflow-y:auto; align-content:start;
+  overscroll-behavior:contain;
+}
+.foco-pick-title{position:sticky; top:0; background:var(--bg); padding-top:2px; z-index:1;}
+.foco-pick-title{
+  margin:0 0 2px; font-size:14.5px; font-weight:700; letter-spacing:.07em;
+  text-transform:uppercase; color:var(--ink-3);
+}
+button.foco-opt{
+  display:flex; align-items:center; gap:9px; width:100%; min-width:0; text-align:left;
+  background:var(--card); border:1px solid var(--line); border-radius:11px;
+  padding:13px 14px; cursor:pointer; font:inherit; color:var(--ink);
+}
+button.foco-opt:hover{border-color:var(--wine-ink); background:var(--sunk);}
+button.foco-opt .swatch{
+  display:inline-block; width:11px; height:11px; border-radius:50%; flex:none;
+  border:1px solid var(--line); box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);
+}
+.fo-code{font-family:var(--num-font); font-size:21.5px; font-weight:800;
+  flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.fo-color{font-size:16.5px; color:var(--ink-2); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.fo-cat{margin-left:auto; font-size:13px; font-weight:700; letter-spacing:.05em;
+  text-transform:uppercase; color:var(--ink-3); white-space:nowrap;
+  flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis;}
+
+.foco-card{
+  background:var(--card); border:1px solid var(--line); border-radius:14px;
+  overflow:hidden; box-shadow:var(--shadow);
+}
+
+.foco-head{
+  padding:17px 18px 15px; border-bottom:2px solid var(--wine-ink);
+  display:flex; align-items:flex-start; gap:12px;
+}
+.fh-txt{flex:1; min-width:0;}
+/* Miniatura da foto do produto. Vem do cadastro do Wendell Custos; quando o
+   item não tem foto, o quadrado simplesmente não existe. */
+button.foco-thumb{
+  flex:none; width:74px; height:74px; padding:0; cursor:zoom-in;
+  background:var(--sunk); border:1px solid var(--line); border-radius:8px;
+  overflow:hidden; display:block;
+}
+button.foco-thumb img{width:100%; height:100%; object-fit:cover; display:block;}
+button.foco-thumb:hover{border-color:var(--wine-ink);}
+button.foco-thumb:focus-visible{outline:2px solid var(--wine-ink); outline-offset:2px;}
+/* Item sem foto: o quadrado continua lá, pontilhado, dizendo que cabe uma. */
+.foco-thumb-vazio{
+  flex:none; width:74px; height:74px; border-radius:8px; background:transparent;
+  border:1px dashed color-mix(in srgb, var(--ink-3) 55%, var(--line));
+  display:flex; align-items:center; justify-content:center;
+  font-size:10px; font-weight:700; letter-spacing:.13em;
+  text-transform:uppercase; color:var(--ink-3);
+}
+
+.foto-modal{
+  position:fixed; inset:0; z-index:400; background:var(--overlay);
+  display:grid; place-items:center; padding:24px; cursor:zoom-out;
+}
+.foto-modal[hidden]{display:none !important;}
+.foto-modal figure{margin:0; display:grid; gap:10px; justify-items:center; cursor:default;}
+.foto-modal img{
+  max-width:min(92vw,900px); max-height:82vh; display:block;
+  border-radius:10px; background:var(--card);
+  box-shadow:0 18px 60px rgba(0,0,0,.4);
+}
+.foto-modal figcaption{
+  font-family:var(--num-font);
+  font-size:15px; font-weight:700; color:#fff; letter-spacing:.02em;
+  text-shadow:0 1px 3px rgba(0,0,0,.5);
+}
+button.foto-fechar{
+  position:absolute; top:14px; right:16px; width:36px; height:36px;
+  border-radius:50%; border:1px solid rgba(255,255,255,.35); cursor:pointer;
+  background:rgba(0,0,0,.35); color:#fff; font:700 15px/1 var(--fi-font);
+  display:flex; align-items:center; justify-content:center;
+}
+button.foto-fechar:hover{background:var(--wine); border-color:var(--wine);}
+@media (max-width:420px){
+  button.foco-thumb, .foco-thumb-vazio{width:62px; height:62px;}
+}
+.foco-cat{font-size:14px; font-weight:700; letter-spacing:.09em;
+  text-transform:uppercase; color:var(--wine-ink); display:block;}
+.foco-code{
+  font-family:var(--num-font);
+  font-size:40px; font-weight:800; line-height:1.02; letter-spacing:0;
+  color:var(--ink); margin:5px 0 11px; overflow-wrap:anywhere;
+}
+.foco-chips{display:flex; flex-wrap:wrap; gap:6px;}
+.foco-chip{
+  display:inline-flex; align-items:center; gap:6px;
+  background:var(--sunk); border:1px solid var(--line); border-radius:999px;
+  padding:5px 11px; font-size:16.5px; font-weight:700; color:var(--ink-2);
+  letter-spacing:.01em;
+}
+.foco-chip .swatch{
+  display:inline-block; width:9px; height:9px; border-radius:50%;
+  border:1px solid var(--line); box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);
+}
+.foco-chip.alerta{background:transparent; border-color:var(--s2); color:var(--s2);}
+
+.foco-tier{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:12px 18px; border-bottom:1px solid var(--line-2);
+}
+.foco-tier:last-child{border-bottom:0;}
+/* A coluna da esquerda toma a folga da linha: assim a divisória encosta no
+   preço, em vez de boiar no meio do espaço vazio. */
+.ft-l{display:flex; flex-direction:column; gap:1px; min-width:0; flex:1 1 auto;}
+.ft-sep{flex:none; width:1px; align-self:stretch; background:var(--line-2); margin:0 2px;}
+/* Entrelinha justa: o texto cresce dentro da altura que a linha já tinha
+   (a espessura é dada pelo preço, à direita). */
+.ft-name{font-size:24px; font-weight:800; letter-spacing:.03em; line-height:1;
+  text-transform:uppercase; color:var(--ink-2);}
+.ft-sub{
+  display:flex; flex-wrap:wrap; gap:0 14px;
+  font-size:21px; color:var(--ink-3); line-height:1.05;
+}
+.ft-tag{white-space:nowrap;}
+.ft-price{
+  font-family:var(--num-font);
+  font-size:37px; font-weight:800; line-height:1; color:var(--ink);
+  white-space:nowrap; text-align:right;
+}
+
+.foco-cost{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  padding:11px 18px; background:var(--sunk); border-top:1px solid var(--line);
+  font-size:16.5px; font-weight:700; letter-spacing:.06em;
+  text-transform:uppercase; color:var(--cost-ink);
+}
+.foco-cost b{font-family:var(--num-font);
+  font-size:27px; font-weight:800; letter-spacing:0; text-transform:none; color:var(--ink);
+  display:inline-block; text-align:right;}
+
+.foco-sim{padding:14px 18px 16px; border-top:1px solid var(--line); background:var(--sim-bg);}
+.foco-sim-head{display:flex; align-items:center; justify-content:space-between;
+  gap:10px; flex-wrap:wrap; margin-bottom:11px;}
+.foco-sim-title{font-size:16.5px; font-weight:700; letter-spacing:.06em;
+  text-transform:uppercase; color:var(--ink-2);}
+button.foco-mode{
+  font:inherit; font-size:16px; font-weight:700; cursor:pointer;
+  background:var(--card); color:var(--ink-2);
+  border:1px solid var(--line); border-radius:7px; padding:5px 10px;
+}
+button.foco-mode + button.foco-mode{margin-left:5px;}
+button.foco-mode.on{background:var(--wine); border-color:var(--wine); color:#fff;}
+.foco-sim-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+.fs-field{display:flex; flex-direction:column; gap:4px; min-width:0;}
+.fs-field span{font-size:15px; font-weight:700; letter-spacing:.03em;
+  text-transform:uppercase; color:var(--ink-3);}
+.fs-field input{
+  font:inherit; font-family:var(--num-font);
+  font-size:27px; font-weight:700; text-align:center; color:var(--ink);
+  background:var(--card); border:1px solid var(--line); border-radius:8px;
+  padding:9px 8px; width:100%; box-sizing:border-box; appearance:textfield;
+  -moz-appearance:textfield;
+}
+.fs-field input:focus{outline:2px solid var(--sim-sel); outline-offset:-1px;}
+.fs-field input::-webkit-outer-spin-button,
+.fs-field input::-webkit-inner-spin-button{appearance:none; margin:0;}
+.foco-sim-out{
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  margin-top:11px; padding:10px 14px; background:var(--card);
+  border:1px solid var(--line); border-radius:10px;
+  font-size:16.5px; font-weight:700; letter-spacing:.04em;
+  text-transform:uppercase; color:var(--ink-3);
+}
+.foco-sim-out b{
+  font-family:var(--num-font);
+  font-size:36px; font-weight:800; letter-spacing:0; text-transform:none;
+  color:var(--ink); display:inline-block; text-align:right;
+}
+.foco-sim-out b.negative{color:var(--neg);}
+.foco-foot{padding:12px 18px; border-top:1px solid var(--line); display:flex;}
+.foco-foot .btn{flex:1; font-size:17px; padding:12px 13px;}
+
+@media (max-width:420px){
+  .foco-box-top,.foco-box-busca{padding-left:12px; padding-right:12px;}
+  .foco-code{font-size:34px;}
+  .ft-price{font-size:33px;}
+  .foco-tier{padding:11px 13px;}
+  .foco-head,.foco-sim,.foco-cost,.foco-foot{padding-left:13px; padding-right:13px;}
+}
+@media (max-width:359px){
+  .foco-code{font-size:30px;}
+  .ft-price{font-size:29px;}
+  .ft-name{font-size:20px;}
+  .ft-sub{font-size:18px;}
+}
+@media print{
+  .foco-modal{display:none !important;}
+}
+
+
+/* ===== Fiorella: ajustes sobre a base ===== */
+body, body.fi-app{
+  background:var(--bg); color:var(--ink);
+  font-family:var(--fi-font, Inter, ui-sans-serif, system-ui, sans-serif);
+  font-size:13px; line-height:1.4;
+}
+
+/* ===== Header (fi-topbar do Fiorella UI) ===== */
+.fi-topbar.fio-header{
+  gap:18px; padding:0 22px; min-height:64px;
+  border-bottom:1px solid var(--line);
+}
+.fio-header .fi-brand{min-width:0;}
+.fio-header .fi-brand img{width:128px; max-height:46px; object-fit:contain; object-position:left center;}
+.fio-header .brand-text{padding-left:18px; border-left:1px solid var(--line); min-width:0;}
+.fio-header .brand-text h1{
+  margin:0; font-size:17px; font-weight:750; letter-spacing:-.01em; line-height:1.15; color:var(--ink);
+}
+.fio-header .brand-text p{margin:2px 0 0; font-size:11px; color:var(--ink-3);}
+.fio-header .fi-topbar__actions{align-items:center; flex-wrap:wrap; justify-content:flex-end;}
+.lang-toggle{display:flex; border:1px solid var(--line); border-radius:7px; overflow:hidden; background:var(--card);}
+.lang-toggle button{
+  font:inherit; font-size:11.5px; font-weight:700; letter-spacing:.05em;
+  padding:8px 10px; border:0; background:transparent; color:var(--ink-3); cursor:pointer;
+}
+.lang-toggle button.active{background:var(--wine); color:#fff;}
+.fio-date{font-size:11.5px; font-weight:650; color:var(--ink-2); white-space:nowrap;
+  border:1px solid var(--line); border-radius:7px; padding:8px 10px; background:var(--card);}
+@media screen and (max-width:700px){
+  .fi-topbar.fio-header{padding:8px 12px; gap:10px; flex-wrap:wrap;}
+  .fio-header .fi-brand img{width:96px;}
+  .fio-header .brand-text{padding-left:10px;}
+  .fio-header .brand-text h1{font-size:15px;}
+  .fio-date{display:none;}
+}
+
+/* Família de produto: filete à esquerda, na ordem em que as categorias aparecem */
+.cat-block[data-catcolor="1"]{--cat-accent:var(--cat-1-border);}
+.cat-block[data-catcolor="2"]{--cat-accent:var(--cat-2-border);}
+.cat-block[data-catcolor="3"]{--cat-accent:var(--cat-3-border);}
+.cat-block[data-catcolor="4"]{--cat-accent:var(--cat-4-border);}
+
+.price-table th.desc-col{min-width:180px;}
+.price-table th.un-col{min-width:42px;}
+td.desc-cell{
+  text-align:left !important; font-family:var(--fi-font); font-weight:500 !important;
+  font-size:11.5px; color:var(--ink-2); white-space:normal; min-width:180px; max-width:320px;
+}
+td.un-cell{text-align:center !important; font-size:11px; color:var(--ink-3); font-weight:600 !important;}
+.price-table thead th.un-col{text-align:center;}
+/* Preço ainda não lançado: traço discreto, e a célula não entra no orçamento */
+td.price.vazio{color:var(--ink-3); font-weight:500 !important;}
+
+/* ===== Rodapé de condições: branco com filete vermelho ===== */
+.footnotes{
+  background:var(--card); color:var(--ink);
+  border:1px solid var(--line); border-top:3px solid var(--wine);
+  box-shadow:var(--shadow);
+}
+.footnote-item .flabel{color:var(--wine-ink);}
+.footnote-item .fval{color:var(--ink-2);}
+
+/* ===== Alimentação de preços (só Interna) ===== */
+.admin-panel .panel-title-row{border-bottom-color:var(--wine-soft);}
+.admin-panel .panel-title{color:var(--wine-ink);}
+.feed-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px;}
+.feed-box{border:1px solid var(--line); border-radius:9px; padding:11px 12px 12px; background:var(--sunk);}
+.feed-box h4{margin:0 0 4px; font-size:11px; font-weight:750; letter-spacing:.08em; text-transform:uppercase; color:var(--ink);}
+.feed-box p{margin:0 0 10px; font-size:11.5px; color:var(--ink-3); line-height:1.45;}
+.feed-box p code{font-size:11px; background:var(--card); border:1px solid var(--line); border-radius:4px; padding:0 4px;}
+.feed-row{display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end;}
+.feed-row .field{min-width:92px;}
+select.input-box{min-width:92px;}
+.file-btn{position:relative; overflow:hidden; display:inline-flex; align-items:center;}
+.file-btn input[type=file]{position:absolute; inset:0; opacity:0; cursor:pointer;}
+.import-preview{margin-top:12px; border:1px solid var(--edit-line); background:var(--edit-bg);
+  border-radius:9px; padding:10px 12px;}
+.import-preview h5{margin:0 0 6px; font-size:12px; font-weight:750; color:var(--ink);}
+.import-preview ul{margin:0 0 10px; padding-left:18px; font-size:11.5px; color:var(--ink-2); line-height:1.55;}
+.import-preview .ip-warn{color:var(--neg);}
+.import-preview .ip-list{font-size:11px; color:var(--ink-3); max-height:84px; overflow:auto; margin:-4px 0 10px;}
+.cond-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px 12px; margin-bottom:10px;}
+.admin-msg{font-size:11.5px; font-weight:600; margin-top:8px; min-height:1em;}
+.admin-msg.ok{color:var(--pos);}
+.admin-msg.err{color:var(--neg);}
+
+/* Chave "editar direto na tabela" */
+.edit-switch{display:inline-flex; align-items:center; gap:8px; cursor:pointer; user-select:none;
+  font-size:12px; font-weight:650; color:var(--ink-2);}
+.edit-switch input{position:absolute; opacity:0; width:0; height:0;}
+.edit-track{width:32px; height:18px; border-radius:20px; background:var(--line); position:relative; transition:background .15s ease; flex:none;}
+.edit-knob{position:absolute; top:2px; left:2px; width:14px; height:14px; border-radius:50%; background:#fff;
+  box-shadow:0 1px 2px rgba(0,0,0,.25); transition:left .15s ease;}
+.edit-switch input:checked + .edit-track{background:var(--wine);}
+.edit-switch input:checked + .edit-track .edit-knob{left:16px;}
+.edit-switch input:focus-visible + .edit-track{outline:2px solid var(--wine-soft); outline-offset:2px;}
+
+/* Campos de preço dentro da tabela */
+input.price-in{
+  width:78px; font:inherit; font-family:var(--num-font); font-size:12px; font-weight:700;
+  text-align:right; color:var(--ink); background:var(--card);
+  border:1px solid var(--line); border-radius:6px; padding:3px 6px;
+}
+input.price-in.ipi-in{width:54px;}
+input.price-in:focus{outline:2px solid var(--wine-soft); outline-offset:-1px; border-color:var(--wine-soft);}
+input.price-in.changed{background:var(--edit-bg); border-color:var(--edit-line);}
+input.price-in::placeholder{color:var(--ink-3); font-weight:500;}
+td.edit-cell{padding:3px 6px !important;}
+button.row-del{
+  display:inline-grid; place-items:center; width:21px; height:21px; padding:0;
+  border:1px solid transparent; border-radius:6px; background:transparent; color:var(--ink-3); cursor:pointer;
+}
+button.row-del:hover{color:var(--neg); border-color:color-mix(in srgb, var(--neg) 30%, transparent);
+  background:color-mix(in srgb, var(--neg) 8%, transparent);}
+button.row-del .ico{width:13px; height:13px;}
+tr.row-removida td{opacity:.4; text-decoration:line-through;}
+tr.row-removida td.adm-col{opacity:1; text-decoration:none;}
+
+/* Barra de alterações pendentes (edição direta) */
+#editBar{
+  position:fixed; left:50%; bottom:16px; transform:translateX(-50%); z-index:90;
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:center;
+  background:var(--card); color:var(--ink); border:1px solid var(--edit-line);
+  border-left:3px solid var(--wine); border-radius:10px; padding:9px 12px;
+  box-shadow:0 10px 30px rgba(0,0,0,.16); font-size:12px; font-weight:650;
+  max-width:calc(100vw - 24px);
+}
+#editBar .eb-acoes{display:flex; gap:8px;}
+
+/* Aviso de configuração (banco ainda não preparado) */
+.setup-alert{border:1px solid var(--edit-line); background:var(--edit-bg); border-radius:10px;
+  padding:12px 14px; font-size:12px; color:var(--ink-2); line-height:1.5;}
+.setup-alert b{color:var(--ink);}
+
+/* Ficha do modo foco: preço ainda não lançado */
+.ft-price.vazio{color:var(--ink-3); font-weight:500;}
+
+@media print{
+  .fi-topbar.fio-header{position:static; min-height:0; padding:4px 6px 6px; border-bottom:2px solid #B5121B !important;
+    background:#fff !important; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  .fio-header .fi-brand img{width:92px;}
+  .fio-header .brand-text{border-left:1px solid #ccc; padding-left:10px;}
+  .fio-header .brand-text h1{font-size:14px !important;}
+  .fio-header .brand-text p{font-size:8.5px;}
+  .fi-ui-version{display:none !important;}
+  .fi-user{display:none !important;}
+  td.desc-cell{font-size:9px; min-width:0; max-width:none; white-space:normal;}
+  td.un-cell{font-size:9px;}
+  .price-table th.desc-col{min-width:0;}
+  .footnotes{border-top:2px solid #B5121B !important; box-shadow:none;}
+  .footnote-item .flabel{color:#B5121B !important;}
+  #editBar{display:none !important;}
+  .cat-block[data-catcolor="1"]{--cat-accent:#B5121B;}
+  .cat-block[data-catcolor="2"]{--cat-accent:#7F2B31;}
+  .cat-block[data-catcolor="3"]{--cat-accent:#5E5F66;}
+  .cat-block[data-catcolor="4"]{--cat-accent:#8A8D94;}
+}
+.filters-actions{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+.field.search-field{flex:0 1 560px; max-width:560px;}
+/* Modo foco: topo branco com filete vermelho, como o header Fiorella */
+.foco-box-top{background:var(--card) !important; color:var(--ink) !important; border-bottom:3px solid var(--wine);}
+.foco-box-top h3{color:var(--wine-ink) !important;}
+.foco-contexto{color:var(--ink-3) !important; opacity:1 !important;}
+button.foco-voltar{background:var(--card) !important; color:var(--wine-ink) !important; border-color:var(--wine-ink) !important;}
+button.foco-voltar:hover{background:var(--wine) !important; color:#fff !important; border-color:var(--wine) !important;}
+
+</style>
+</head>
+<body>
+
+<!-- Iconografia: sprite de símbolos SVG de traço fino -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true" focusable="false">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11.5"/><path d="m16.5 10.5-4.5 4.5-4.5-4.5"/><path d="M4 16.5v2.5a1.5 1.5 0 0 0 1.5 1.5h13a1.5 1.5 0 0 0 1.5-1.5v-2.5"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 20.5V9"/><path d="m7.5 13.5 4.5-4.5 4.5 4.5"/><path d="M4 7.5V5a1.5 1.5 0 0 1 1.5-1.5h13A1.5 1.5 0 0 1 20 5v2.5"/></symbol>
+  <symbol id="i-quote" viewBox="0 0 24 24"><path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5"/><path d="M8.5 12.5h7"/><path d="M8.5 16h4.5"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8.5V3.5h10v5"/><path d="M7 19.5H5A1.5 1.5 0 0 1 3.5 18v-6A1.5 1.5 0 0 1 5 10.5h14a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-2"/><path d="M7 15h10v5.5H7z"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+  <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.9"/><path d="M6.4 7.7A17 17 0 0 0 2.5 12S6 18.5 12 18.5a9.3 9.3 0 0 0 3.8-.8"/><path d="M10 10a2.8 2.8 0 0 0 4 4"/><path d="m4 4 16 16"/></symbol>
+  <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5.5"/><path d="m6.5 11 5.5-5.5 5.5 5.5"/></symbol>
+  <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v13.5"/><path d="m6.5 13 5.5 5.5 5.5-5.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15"/><path d="M9.5 7V4.5h5V7"/><path d="M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12.5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></symbol>
+</svg>
+
+<div id="toastWrap" class="no-print" aria-live="polite" aria-atomic="false"></div>
+
+<script>
+  // Impressão: remove o zoom de adaptação de tela antes de imprimir.
+  function prepareTablesForPrint(){
+    document.querySelectorAll('.cat-block').forEach(b=>{ b.style.zoom = ''; });
+  }
+  function resetTablesZoom(){
+    if(typeof fitTablesToScreen === 'function') fitTablesToScreen();
+  }
+  window.addEventListener('beforeprint', prepareTablesForPrint);
+  window.addEventListener('afterprint', resetTablesZoom);
+
+  // A tabela nunca rola para o lado: em qualquer largura ela é encolhida
+  // (zoom) até caber, mantendo o mesmo layout de colunas.
+  function medirHeader(){
+    const h = document.querySelector('.fi-topbar');
+    if(h) document.documentElement.style.setProperty('--hdr-h', h.offsetHeight + 'px');
+    return h ? h.offsetHeight : 64;
+  }
+  let fitRaf = null;
+  function fitTablesToScreen(){
+    if(document.body.classList.contains('foco-aberto')) return;
+    const hdrH = medirHeader();
+    const blocks = document.querySelectorAll('.cat-block');
+    blocks.forEach(b=>{ b.style.zoom = ''; });
+    void document.body.offsetWidth;
+    blocks.forEach(b=>{
+      const table = b.querySelector('table.price-table');
+      if(!table) return;
+      const cs = getComputedStyle(b);
+      const padX = parseFloat(cs.paddingLeft || 0) + parseFloat(cs.paddingRight || 0);
+      const available = b.clientWidth - padX;
+      const natural = table.scrollWidth;
+      let scale = 1;
+      if(available > 0 && natural > available + 1){
+        scale = Math.max(0.16, available / natural);
+        b.style.zoom = scale.toFixed(3);
+      }
+      b.style.setProperty('--cat-sticky-top', (hdrH / scale).toFixed(1) + 'px');
+    });
+  }
+  function scheduleFitTablesToScreen(){
+    if(fitRaf) cancelAnimationFrame(fitRaf);
+    fitRaf = requestAnimationFrame(fitTablesToScreen);
+  }
+  window.addEventListener('resize', scheduleFitTablesToScreen);
+  window.addEventListener('orientationchange', scheduleFitTablesToScreen);
+</script>
+
+<header class="fi-topbar fio-header">
+  <a class="fi-brand" href="https://textilegroup.github.io/fiorella-login/" title="Central de Acesso Fiorella"><img data-fi-logo alt="Fiorella"></a>
+  <div class="brand-text">
+    <h1 id="txt-title" data-fi-page-title>Tabela de Preços</h1>
+    <p id="txt-subtitle">Fiorella Brasil</p>
+  </div>
+  <div class="fi-topbar__actions no-print">
+    <div class="lang-toggle" id="langToggle">
+      <button data-val="pt" class="active">PT</button>
+      <button data-val="en">EN</button>
+    </div>
+    <span class="fio-date" id="clockPill">—</span>
+    <button class="fi-icon-btn" type="button" data-fi-theme-toggle id="themeBtn" title="Tema claro/escuro" aria-label="Alternar tema">
+      <svg class="ico" aria-hidden="true"><use href="#i-moon"></use></svg>
+    </button>
+  </div>
+</header>
+
+<main class="page">
+
+  <div class="setup-alert no-print" id="setupAlert" hidden></div>
+
+  <section class="panel no-print">
+    <div class="panel-title-row"><h3 class="panel-title" id="txt-profileTitle">Perfil de acesso</h3></div>
+    <div class="field-row">
+      <div class="field">
+        <span class="field-label" id="txt-moduleLabel">Versão</span>
+        <div class="segmented" id="audienceSeg">
+          <button data-val="representante" class="active" id="txt-btn-repr">Representante</button>
+          <button data-val="interna" class="locked" id="txt-btn-int">Interna</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="field-label" id="txt-viewModeLabel">Exibição</span>
+        <div class="segmented" id="viewModeSeg">
+          <button data-val="tabela" class="active" id="txt-btn-viewTable">Tabela completa</button>
+          <button data-val="item" id="txt-btn-viewItem">Modo foco</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Alimentação de preços: só na versão Interna, para quem tem acesso total -->
+  <section class="panel admin-panel no-print" id="feedPanel" hidden>
+    <div class="panel-title-row collapse-head" id="feedHead">
+      <button class="collapse-toggle" id="feedToggle" type="button" aria-expanded="false" aria-controls="feedBody">
+        <span class="collapse-chevron"><svg class="ico" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+        <h3 class="panel-title" id="txt-feedTitle">Alimentar preços</h3>
+        <span class="collapse-badge" id="feedHeadInfo"></span>
+        <span class="collapse-btn" id="txt-feedExpand">Expandir</span>
+      </button>
+    </div>
+    <div class="collapse-body" id="feedBody" hidden>
+      <div class="feed-grid">
+        <div class="feed-box">
+          <h4 id="txt-impTitle">Importar Excel</h4>
+          <p id="txt-impHint"></p>
+          <div class="feed-row">
+            <label class="field">
+              <span class="field-label" id="txt-impIcmsLabel">ICMS (planilha simples)</span>
+              <select class="input-box" id="impIcms">
+                <option value="18">18%</option><option value="12">12%</option>
+                <option value="7">7%</option><option value="4">4%</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label" id="txt-impTierLabel">Tabela</span>
+              <select class="input-box" id="impTier"></select>
+            </label>
+            <span class="btn btn-primary file-btn"><svg class="ico" aria-hidden="true"><use href="#i-upload"></use></svg><span id="txt-impBtn">Escolher arquivo</span>
+              <input type="file" id="impFile" accept=".xlsx,.xls,.csv"></span>
+            <button class="btn btn-ghost" id="modelBtn" type="button"><svg class="ico" aria-hidden="true"><use href="#i-download"></use></svg><span id="txt-modelBtn">Baixar modelo</span></button>
+          </div>
+          <div class="import-preview" id="impPreview" hidden></div>
+        </div>
+        <div class="feed-box">
+          <h4 id="txt-editTitle">Editar na tabela</h4>
+          <p id="txt-editHint"></p>
+          <label class="edit-switch">
+            <input type="checkbox" id="editChk">
+            <span class="edit-track" aria-hidden="true"><span class="edit-knob"></span></span>
+            <span id="txt-editSwitch">Editar preços direto na tabela</span>
+          </label>
+        </div>
+        <div class="feed-box">
+          <h4 id="txt-condTitle">Condições comerciais</h4>
+          <div class="cond-grid">
+            <label class="field"><span class="field-label" id="txt-condVig">Vigência</span><input class="input-box" id="cond-vigencia" maxlength="40"></label>
+            <label class="field"><span class="field-label" id="txt-condPrazo">Prazo médio de pgto</span><input class="input-box" id="cond-prazo_pgto" maxlength="120"></label>
+            <label class="field"><span class="field-label" id="txt-condFrete">Frete</span><input class="input-box" id="cond-frete" maxlength="200"></label>
+            <label class="field"><span class="field-label" id="txt-condInc">Impostos inclusos</span><input class="input-box" id="cond-impostos_inclusos" maxlength="120"></label>
+            <label class="field"><span class="field-label" id="txt-condInc2">Impostos a incluir</span><input class="input-box" id="cond-impostos_a_incluir" maxlength="120"></label>
+            <label class="field"><span class="field-label" id="txt-condObs">Observação</span><input class="input-box" id="cond-obs" maxlength="200"></label>
+          </div>
+          <button class="btn btn-primary" id="condSaveBtn" type="button"><span id="txt-condSave">Salvar condições</span></button>
+        </div>
+      </div>
+      <div class="admin-msg" id="adminMsg"></div>
+    </div>
+  </section>
+
+  <section class="panel no-print" id="quotePanel">
+    <div class="panel-title-row collapse-head" id="quoteHead">
+      <button class="collapse-toggle" id="quoteToggle" type="button" aria-expanded="false" aria-controls="quoteBody">
+        <span class="collapse-chevron"><svg class="ico" aria-hidden="true"><use href="#i-chevron"></use></svg></span>
+        <h3 class="panel-title" id="txt-quoteTitle">Orçamento — selecione itens e colunas</h3>
+        <span class="collapse-badge" id="quoteHeadCount"></span>
+        <span class="collapse-btn" id="txt-quoteExpand">Expandir</span>
+      </button>
+    </div>
+    <div class="collapse-body" id="quoteBody" hidden>
+      <div class="quote-actions" style="margin-top:0; margin-bottom:14px;">
+        <button class="btn btn-primary" id="quoteBtn"><svg class="ico" aria-hidden="true"><use href="#i-quote"></use></svg><span id="txt-quoteBtn">Gerar orçamento (PDF)</span></button>
+      </div>
+      <div class="field-row">
+        <div class="field grow">
+          <span class="field-label" id="txt-quoteClientLabel">Cliente</span>
+          <input type="text" id="quoteClient" class="input-box" placeholder="Nome do cliente (opcional)">
+        </div>
+      </div>
+      <div class="quote-actions">
+        <button class="btn btn-ghost" id="selNoneBtn"><span id="txt-selNone">Limpar seleção</span></button>
+        <span class="quote-count" id="quoteCount"></span>
+      </div>
+      <p class="admin-hint" id="txt-quoteHint" style="margin:10px 0 0;"></p>
+    </div>
+  </section>
+
+  <section class="panel no-print">
+    <div class="panel-title-row">
+      <h3 class="panel-title" id="txt-filtersTitle">Filtros</h3>
+      <div class="filters-actions">
+        <button class="btn btn-outline" id="pdfFullBtn"><svg class="ico" aria-hidden="true"><use href="#i-print"></use></svg><span id="txt-pdfFullBtn">Gerar tabela completa em PDF</span></button>
+        <button class="btn btn-outline" id="pdfBtn"><svg class="ico" aria-hidden="true"><use href="#i-print"></use></svg><span id="txt-pdfBtn">Gerar PDF</span></button>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <span class="field-label" id="txt-icmsLabel">ICMS</span>
+        <div class="segmented" id="icmsSeg">
+          <button data-val="18" class="active">18%</button>
+          <button data-val="12">12%</button>
+          <button data-val="7">7%</button>
+          <button data-val="4">4%</button>
+        </div>
+      </div>
+    </div>
+    <div class="field-row" style="margin-top:16px;">
+      <div class="field grow" id="catField">
+        <span class="field-label" id="txt-categoryLabel">Categoria</span>
+        <div class="chipset" id="catChips"></div>
+      </div>
+    </div>
+    <div class="field-row" style="margin-top:16px;">
+      <div class="field grow search-field">
+        <span class="field-label" id="txt-searchLabel">Buscar código ou descrição</span>
+        <input type="text" id="searchInput" class="input-box" placeholder="">
+      </div>
+    </div>
+  </section>
+
+  <div class="print-summary" id="printSummary"></div>
+
+  <div id="content"></div>
+
+</main>
+
+<footer class="hub-footer no-print" id="txt-footerNote">Fiorella Brasil · Tabela de preços de uso interno · consultar sempre a versão mais recente</footer>
+
+<!-- Alterações pendentes da edição direta -->
+<div id="editBar" class="no-print" hidden role="status" aria-live="polite">
+  <span id="editBarTxt"></span>
+  <span class="eb-acoes">
+    <button class="btn btn-ghost" id="editDiscardBtn" type="button"><span id="txt-editDiscard">Descartar</span></button>
+    <button class="btn btn-primary" id="editSaveBtn" type="button"><span id="txt-editSave">Salvar alterações</span></button>
+  </span>
+</div>
+
+<!-- Modo foco: janela própria, com a busca dentro -->
+<div class="foco-modal no-print" id="focoModal" hidden>
+  <div class="foco-box" role="dialog" aria-modal="true" aria-labelledby="txt-focoTitulo">
+    <div class="foco-box-top">
+      <div class="foco-lim foco-top-lim">
+        <span class="foco-top-txt">
+          <h3 id="txt-focoTitulo">Modo foco</h3>
+          <span class="foco-contexto" id="focoContexto"></span>
+        </span>
+        <button class="foco-voltar" type="button" id="focoFecharBtn">
+          <svg class="ico" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+          <span class="fv-txt"><span id="txt-focoVoltar">Voltar</span><span class="fv-longo" id="txt-focoVoltarLongo"> p/ tabela completa</span></span>
+        </button>
+      </div>
+    </div>
+    <div class="foco-box-busca">
+      <div class="foco-lim foco-busca-lim">
+        <label class="foco-campo">
+          <span id="txt-focoBuscaLabel">Buscar item (código ou descrição)</span>
+          <input type="text" id="focoBusca" autocomplete="off" placeholder="">
+        </label>
+        <div class="foco-icms-campo" id="focoIcmsCampo">
+          <span id="txt-focoIcmsLabel">ICMS</span>
+          <div class="segmented" id="focoIcms"></div>
+        </div>
+      </div>
+      <div class="foco-lim"><div class="foco-chosen" id="focoChosen" hidden></div></div>
+    </div>
+    <div class="foco-box-corpo"><div class="foco-lim" id="focoCorpo"></div></div>
+  </div>
+</div>
+
+<!-- Versão Interna bloqueada -->
+<div class="modal-overlay no-print" id="pwModal" hidden>
+  <div class="modal-box">
+    <h3 id="txt-pwTitle"><svg class="ico" aria-hidden="true"><use href="#i-lock"></use></svg><span>Acesso restrito — Interna</span></h3>
+    <p id="txt-pwText">A versão Interna é liberada pela Central de Acesso para quem tem acesso total a esta ferramenta.</p>
+    <div class="modal-actions">
+      <button class="btn btn-primary" id="pwCancel">OK</button>
+    </div>
+  </div>
+</div>
+
+<script id="app-data" type="application/json">{"icms": ["18", "12", "7", "4"], "tiers": {"representante": 4, "interna": 5}, "meta": {"vigencia": "", "frete": "", "impostos_inclusos": "ICMS, PIS/COFINS", "impostos_a_incluir": "IPI, quando incidir", "prazo_pgto": "", "obs": ""}}</script>
+<script type="module">
+// =====================================================================
+// Fiorella — Tabela de Preços
+// ---------------------------------------------------------------------
+// A Central de Acesso Fiorella (guard.js, no <head>) cuida do login e
+// entrega um client Supabase já autenticado (APP.sb). Este arquivo não
+// guarda senha e não calcula preço: os preços são lançados direto na
+// tabela (importação de Excel ou edição na própria tela) e o servidor
+// decide o que cada um vê — o representante recebe só as tabelas 1 a 4,
+// e só os itens visíveis; a tabela 5 e os itens ocultos são da Interna.
+// =====================================================================
+if (typeof APP === 'undefined' || !APP.pronto) {
+  document.body.innerHTML =
+    '<div style="min-height:100vh;display:grid;place-items:center;padding:24px;'
+    + 'font-family:Inter,Arial,sans-serif;background:#F4F6F8;color:#20242A">'
+    + '<div style="max-width:360px;text-align:center">'
+    + '<h2 style="font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;'
+    + 'color:#B5121B;margin:0 0 6px">Central de Acesso indisponível</h2>'
+    + '<p style="font-size:12.5px;color:#4B5563;margin:0">Esta página só funciona publicada em '
+    + '<b>textilegroup.github.io</b>, o mesmo domínio da Central de Acesso Fiorella. Uma cópia '
+    + 'aberta no computador não carrega o login nem compartilha a sessão.</p>'
+    + '</div></div>';
+  throw new Error('guard.js ausente');
+}
+await APP.pronto;
+const supabase = APP.sb;
+// Acesso total a esta ferramenta (ou nível admin na Central) => versão Interna.
+const INTERNA_OK = APP.permissao === 'admin';
+
+const CFG = JSON.parse(document.getElementById('app-data').textContent);
+const ICMS_LIST = CFG.icms;                       // ['18','12','7','4']
+const N_TIERS = CFG.tiers;                        // { representante:4, interna:5 }
+const MAX_TIERS = Math.max(N_TIERS.representante, N_TIERS.interna);
+const TBL = 'fio_tabela_precos';
+const TBL_META = 'fio_tabela_precos_meta';
+const RPC_LER = 'fio_tabela_precos_ler';
+const XLSX_CDN = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+
+let PRODUCTS = [];
+let META = Object.assign({}, CFG.meta);
+let DB_STATUS = { ok:false, faltaBanco:false, erro:'' };
+
+// ---------------------------------------------------------------------
+// Dados
+// ---------------------------------------------------------------------
+function describeError(err){
+  if(!err) return 'erro desconhecido';
+  if(typeof err === 'string') return err;
+  const parts = [err.message, err.details, err.hint, err.code].filter(Boolean);
+  if(parts.length) return parts.join(' | ');
+  try{ return JSON.stringify(err); }catch(e){ return String(err); }
+}
+function numOrNull(v){
+  if(v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return isFinite(n) ? n : null;
+}
+function normPrecos(src){
+  const out = {};
+  ICMS_LIST.forEach(i=>{
+    const arr = (src && Array.isArray(src[i])) ? src[i] : [];
+    out[i] = Array.from({length:MAX_TIERS}, (_,k)=> numOrNull(arr[k]));
+  });
+  return out;
+}
+function normProduct(p){
+  return {
+    code: String(p.code).trim(),
+    cat: (p.cat && String(p.cat).trim()) || 'Geral',
+    descricao: p.descricao || '',
+    cor: p.cor || '',
+    unidade: p.unidade || '',
+    ipi: numOrNull(p.ipi),
+    ordem: Number(p.ordem) || 0,
+    visivel: p.visivel !== false,
+    precos: normPrecos(p.precos)
+  };
+}
+function ordenar(list){
+  return list.sort((a,b)=> (a.ordem - b.ordem) || a.code.localeCompare(b.code, 'pt-BR', {numeric:true}));
+}
+
+async function carregar(){
+  try{
+    const { data, error } = await supabase.rpc(RPC_LER);
+    if(error) throw error;
+    PRODUCTS = ordenar((data && data.products || []).map(normProduct));
+    META = Object.assign({}, CFG.meta, (data && data.meta) || {});
+    DB_STATUS = { ok:true, faltaBanco:false, erro:'' };
+  }catch(err){
+    const det = describeError(err);
+    console.warn('[preços] falha ao carregar:', det, err);
+    // Função inexistente = o script do banco ainda não foi rodado.
+    const falta = /PGRST202|42883|42P01|could not find the function|does not exist/i.test(det);
+    DB_STATUS = { ok:false, faltaBanco:falta, erro:det };
+  }
+}
+
+function rowForDb(p){
+  return {
+    code: p.code, cat: p.cat, descricao: p.descricao || null, cor: p.cor || null,
+    unidade: p.unidade || null, ipi: p.ipi, ordem: p.ordem, visivel: p.visivel,
+    precos: p.precos, atualizado_em: new Date().toISOString()
+  };
+}
+async function salvarProdutos(list){
+  for(let k = 0; k < list.length; k += 400){
+    const { error } = await supabase.from(TBL)
+      .upsert(list.slice(k, k+400).map(rowForDb), { onConflict:'code' });
+    if(error) throw error;
+  }
+}
+async function removerProdutos(codes){
+  if(!codes.length) return;
+  const { error } = await supabase.from(TBL).delete().in('code', codes);
+  if(error) throw error;
+}
+async function salvarMeta(){
+  const { error } = await supabase.from(TBL_META)
+    .upsert({ id:1, dados:META, atualizado_em:new Date().toISOString() }, { onConflict:'id' });
+  if(error) throw error;
+}
+
+await carregar();
+
+// ---------------------------------------------------------------------
+// Estado
+// ---------------------------------------------------------------------
+const state = {
+  audience: 'representante',
+  icms: '18',
+  cats: {},
+  search: '',
+  lang: 'pt',
+  // Orçamento: itens marcados e a tabela de onde sai o preço de cada um
+  selRows: {}, rowCol: {},
+  quoteMode: false, tableMode: false, quoteClient: '',
+  quoteOpen: false,
+  // Alimentação de preços (Interna)
+  feedOpen: false,
+  editOn: false,
+  edits: {},        // edits[code] = { p:{ '18':{0:valor} }, ipi:valor }
+  removals: {},     // removals[code] = true
+  importPlan: null,
+  // Modo foco
+  focoOn: false, focoBusca: '', focoLista: false, focoCodes: []
+};
+
+// ---------------------------------------------------------------------
+// Textos
+// ---------------------------------------------------------------------
+const I18N = {
+  pt:{
+    title:"Tabela de Preços", subtitle:"Fiorella Brasil",
+    profileTitle:"Perfil de acesso", moduleLabel:"Versão",
+    repr:"Representante", int:"Interna",
+    viewModeLabel:"Exibição", viewTable:"Tabela completa", viewItem:"Modo foco",
+    filtersTitle:"Filtros", icmsLabel:"ICMS", categoryLabel:"Categoria", allCat:"Todas",
+    searchLabel:"Buscar produtos (código ou descrição)",
+    searchPlaceholder:"Ex.: 20103554, manta — separe por vírgula",
+    tableCol:"Tabela", codeCol:"Código", descCol:"Descrição", colorCol:"Cor", unCol:"Un.", ipiCol:"IPI",
+    priceCol:"Preço", itemsSuffix:"itens", selectedSuffix:"itens selecionados",
+    emptyState:"Nenhum item encontrado para os filtros selecionados.",
+    emptyCatalog:"Ainda não há itens na tabela.",
+    emptyCatalogInt:"Ainda não há itens na tabela. Abra “Alimentar preços” e importe a planilha (Excel com código e preço) para começar.",
+    quoteTitle:"Orçamento — selecione itens e colunas",
+    quoteBtn:"Gerar orçamento (PDF)", quoteClientLabel:"Cliente", quoteClientPlaceholder:"Nome do cliente (opcional)",
+    selNone:"Limpar seleção", quoteExpand:"Expandir", quoteCollapse:"Recolher",
+    quoteHint:"Clique no preço desejado para incluir o item; clique de novo para tirar. No cabeçalho de cada tabela há um botão que marca todos os itens em tela naquela coluna — depois é só clicar em outras células para trocar item a item.",
+    quoteCount:(n)=> n + " item(ns) selecionado(s)",
+    quoteEmpty:"Selecione ao menos um item para gerar o orçamento.",
+    quoteDocTitle:"Orçamento", quoteClientPrefix:"Cliente:",
+    toastIn:"Incluído no orçamento", toastOut:"Removido do orçamento",
+    toastColIn:(n)=> n + " itens incluídos", toastColOut:(n)=> n + " itens removidos",
+    toastTotal:(n)=> n + (n===1 ? " item no orçamento" : " itens no orçamento"),
+    colPickAll:"Marcar todos os itens em tela nesta tabela", colPickNone:"Desmarcar esta tabela",
+    colPickAllShort:"marcar", colPickNoneShort:"limpar",
+    noPriceToast:"Sem preço lançado nesta tabela",
+    pdfFullBtn:"Gerar tabela completa em PDF", pdfBtn:"Gerar PDF com itens selecionados",
+    pdfEmpty:"Marque ao menos um item para gerar a tabela em PDF.",
+    pdfFullEmpty:"Não há itens em tela para gerar o PDF.",
+    vigLabel:"Vigência", freightLabel:"Frete", taxIncludedLabel:"Impostos inclusos",
+    taxToAddLabel:"Impostos a incluir", paymentLabel:"Prazo médio de pgto", obsLabel:"Observação",
+    footerNote:"Fiorella Brasil · Tabela de preços de uso interno · consultar sempre a versão mais recente",
+    pwTitle:"Acesso restrito — Interna",
+    pwText:"A versão Interna é liberada pela Central de Acesso para quem tem acesso total a esta ferramenta. Peça a liberação a um administrador.",
+    // modo foco
+    focoTitulo:"Modo foco", focoVoltar:"Voltar", focoVoltarLongo:" p/ tabela completa",
+    focoContexto:(mod,icms)=> mod + ' · ICMS ' + icms + '%',
+    focoBuscaLabel:"Buscar item (código ou descrição)", focoBuscaPlaceholder:"Ex.: 20103554 ou manta",
+    focoHintTitle:"Escolha o item",
+    focoHintText:"Digite o código ou a descrição no campo acima e toque no item. Pode adicionar quantos quiser — cada um vira um card aqui embaixo.",
+    focoNoMatch:"Nenhum item encontrado para essa busca.",
+    focoPickTodos:(n)=> "Todos os itens (" + n + ") — toque para adicionar, ou digite para filtrar",
+    focoPickTitle:(n)=> n + (n===1 ? " item encontrado — toque para adicionar" : " itens encontrados — toque para adicionar"),
+    focoRemove:"Tirar este item", focoHidden:"Oculto para o representante",
+    // alimentação
+    feedTitle:"Alimentar preços", feedExpand:"Expandir", feedCollapse:"Recolher",
+    feedInfo:(n,v)=> n + " itens · " + v + " preços lançados",
+    impTitle:"Importar Excel",
+    impHint:"Planilha simples: colunas <code>Código</code> e <code>Preço</code> — o preço entra no ICMS e na tabela escolhidos ao lado. Planilha completa: use o modelo, com uma coluna por ICMS e tabela (ex.: <code>ICMS 18% · Tabela 1</code>). Colunas opcionais: Descrição, Categoria, Cor, Unidade, IPI. Célula vazia não apaga o preço que já existe; código novo entra como item novo.",
+    impIcmsLabel:"ICMS (planilha simples)", impTierLabel:"Tabela", impBtn:"Escolher arquivo", modelBtn:"Baixar modelo",
+    tierOpt:(i)=> "Tabela " + i + (i > N_TIERS.representante ? " (interna)" : ""),
+    impReading:"Lendo a planilha…",
+    impNoCode:"Não encontrei a coluna de código na planilha. A primeira linha precisa ter um título como “Código”.",
+    impNoPrice:"Não encontrei nenhuma coluna de preço. Use “Preço” (planilha simples) ou o modelo completo.",
+    impFail:"Não foi possível ler o arquivo.",
+    impPrevTitle:(f)=> "Pré-visualização — " + f,
+    impPrevCols:(c)=> "Colunas de preço reconhecidas: " + c,
+    impPrevItems:(a,n)=> a + " itens já cadastrados serão atualizados · " + n + " itens novos",
+    impPrevPrices:(p)=> p + " preços lançados",
+    impPrevSkip:(s)=> s + " linhas ignoradas (sem código ou com preço inválido)",
+    impPrevNew:"Itens novos:",
+    impApply:"Aplicar e salvar", impCancel:"Cancelar",
+    impSaved:(p,n)=> "Importação salva: " + p + " preços lançados, " + n + " itens novos.",
+    editTitle:"Editar na tabela",
+    editHint:"Liga campos de preço direto na tabela, no ICMS que estiver escolhido nos filtros. Digite, confira e salve — nada vai para o banco antes do “Salvar”. Na coluna da esquerda: olho (aparece ou não para o representante), setas (ordem) e lixeira (remover item).",
+    editSwitch:"Editar preços direto na tabela",
+    editBar:(n)=> n + (n===1 ? " alteração não salva" : " alterações não salvas"),
+    editDiscard:"Descartar", editSave:"Salvar alterações",
+    editSaved:"Alterações salvas.", editDiscardAsk:"Descartar as alterações que ainda não foram salvas?",
+    removeTip:"Remover item (desfaz clicando de novo)", hideTip:"Ocultar para o representante",
+    showTip:"Mostrar para o representante", upTip:"Subir", downTip:"Descer",
+    admHidden:"Oculto para o representante", admShown:"Visível para o representante", admMoved:"Ordem salva",
+    admErro:"Não foi possível salvar",
+    condTitle:"Condições comerciais", condVig:"Vigência", condPrazo:"Prazo médio de pgto", condFrete:"Frete",
+    condInc:"Impostos inclusos", condInc2:"Impostos a incluir", condObs:"Observação", condSave:"Salvar condições",
+    condSaved:"Condições salvas.",
+    saveFail:(d)=> "Falha ao salvar: " + d,
+    setupMissing:"<b>Banco ainda não preparado.</b> A tabela de preços Fiorella ainda não existe no Supabase. Rode o script <code>supabase_fiorella_precos.sql</code> uma vez e recarregue a página.",
+    setupError:(d)=> "<b>Não foi possível carregar os preços.</b> Verifique a conexão e recarregue. Detalhe: " + d,
+    newItemCat:"Geral"
+  },
+  en:{
+    title:"Price List", subtitle:"Fiorella Brasil",
+    profileTitle:"Access profile", moduleLabel:"Version",
+    repr:"Sales rep", int:"Internal",
+    viewModeLabel:"View", viewTable:"Full table", viewItem:"Focus mode",
+    filtersTitle:"Filters", icmsLabel:"ICMS", categoryLabel:"Category", allCat:"All",
+    searchLabel:"Search products (code or description)",
+    searchPlaceholder:"E.g.: 20103554, felt — separate with commas",
+    tableCol:"Table", codeCol:"Code", descCol:"Description", colorCol:"Color", unCol:"Unit", ipiCol:"IPI",
+    priceCol:"Price", itemsSuffix:"items", selectedSuffix:"selected items",
+    emptyState:"No items match the selected filters.",
+    emptyCatalog:"There are no items in the price list yet.",
+    emptyCatalogInt:"There are no items yet. Open “Load prices” and import the spreadsheet (Excel with code and price) to start.",
+    quoteTitle:"Quote — select items and columns",
+    quoteBtn:"Generate quote (PDF)", quoteClientLabel:"Customer", quoteClientPlaceholder:"Customer name (optional)",
+    selNone:"Clear selection", quoteExpand:"Expand", quoteCollapse:"Collapse",
+    quoteHint:"Click the price you want to add the item; click again to remove it. Each table header has a button that marks every item on screen in that column — then click other cells to switch item by item.",
+    quoteCount:(n)=> n + " item(s) selected",
+    quoteEmpty:"Select at least one item to generate the quote.",
+    quoteDocTitle:"Quote", quoteClientPrefix:"Customer:",
+    toastIn:"Added to quote", toastOut:"Removed from quote",
+    toastColIn:(n)=> n + " items added", toastColOut:(n)=> n + " items removed",
+    toastTotal:(n)=> n + (n===1 ? " item in quote" : " items in quote"),
+    colPickAll:"Mark every item on screen in this table", colPickNone:"Unmark this table",
+    colPickAllShort:"mark", colPickNoneShort:"clear",
+    noPriceToast:"No price set in this table",
+    pdfFullBtn:"Full price list PDF", pdfBtn:"PDF with selected items",
+    pdfEmpty:"Mark at least one item to generate the PDF.",
+    pdfFullEmpty:"There are no items on screen to print.",
+    vigLabel:"Valid from", freightLabel:"Freight", taxIncludedLabel:"Taxes included",
+    taxToAddLabel:"Taxes to add", paymentLabel:"Average payment term", obsLabel:"Note",
+    footerNote:"Fiorella Brasil · Internal price list · always check the latest version",
+    pwTitle:"Restricted — Internal",
+    pwText:"The Internal version is granted by the Access Center to users with full access to this tool. Ask an administrator.",
+    focoTitulo:"Focus mode", focoVoltar:"Back", focoVoltarLongo:" to full table",
+    focoContexto:(mod,icms)=> mod + ' · ICMS ' + icms + '%',
+    focoBuscaLabel:"Search item (code or description)", focoBuscaPlaceholder:"E.g.: 20103554 or felt",
+    focoHintTitle:"Pick an item",
+    focoHintText:"Type the code or description above and tap the item. Add as many as you like — each one becomes a card below.",
+    focoNoMatch:"No item found for this search.",
+    focoPickTodos:(n)=> "All items (" + n + ") — tap to add, or type to filter",
+    focoPickTitle:(n)=> n + (n===1 ? " item found — tap to add" : " items found — tap to add"),
+    focoRemove:"Remove this item", focoHidden:"Hidden from sales reps",
+    feedTitle:"Load prices", feedExpand:"Expand", feedCollapse:"Collapse",
+    feedInfo:(n,v)=> n + " items · " + v + " prices set",
+    impTitle:"Import Excel",
+    impHint:"Simple sheet: <code>Code</code> and <code>Price</code> columns — prices go to the ICMS and table chosen here. Full sheet: use the template, one column per ICMS and table (e.g. <code>ICMS 18% · Table 1</code>). Optional columns: Description, Category, Color, Unit, IPI. Empty cells never erase an existing price; new codes become new items.",
+    impIcmsLabel:"ICMS (simple sheet)", impTierLabel:"Table", impBtn:"Choose file", modelBtn:"Download template",
+    tierOpt:(i)=> "Table " + i + (i > N_TIERS.representante ? " (internal)" : ""),
+    impReading:"Reading spreadsheet…",
+    impNoCode:"Could not find the code column. The header row needs a title like “Code”.",
+    impNoPrice:"Could not find any price column. Use “Price” (simple sheet) or the full template.",
+    impFail:"Could not read the file.",
+    impPrevTitle:(f)=> "Preview — " + f,
+    impPrevCols:(c)=> "Price columns recognised: " + c,
+    impPrevItems:(a,n)=> a + " existing items will be updated · " + n + " new items",
+    impPrevPrices:(p)=> p + " prices set",
+    impPrevSkip:(s)=> s + " rows ignored (no code or invalid price)",
+    impPrevNew:"New items:",
+    impApply:"Apply and save", impCancel:"Cancel",
+    impSaved:(p,n)=> "Import saved: " + p + " prices set, " + n + " new items.",
+    editTitle:"Edit in the table",
+    editHint:"Turns price cells into fields, for the ICMS chosen in the filters. Type, check and save — nothing reaches the database before “Save”. Left column: eye (shown to sales reps or not), arrows (order) and bin (remove item).",
+    editSwitch:"Edit prices in the table",
+    editBar:(n)=> n + (n===1 ? " unsaved change" : " unsaved changes"),
+    editDiscard:"Discard", editSave:"Save changes",
+    editSaved:"Changes saved.", editDiscardAsk:"Discard the changes that were not saved?",
+    removeTip:"Remove item (click again to undo)", hideTip:"Hide from sales reps",
+    showTip:"Show to sales reps", upTip:"Move up", downTip:"Move down",
+    admHidden:"Hidden from sales reps", admShown:"Visible to sales reps", admMoved:"Order saved",
+    admErro:"Could not save",
+    condTitle:"Commercial terms", condVig:"Valid from", condPrazo:"Average payment term", condFrete:"Freight",
+    condInc:"Taxes included", condInc2:"Taxes to add", condObs:"Note", condSave:"Save terms",
+    condSaved:"Terms saved.",
+    saveFail:(d)=> "Save failed: " + d,
+    setupMissing:"<b>Database not set up yet.</b> The Fiorella price table does not exist in Supabase yet. Run <code>supabase_fiorella_precos.sql</code> once and reload.",
+    setupError:(d)=> "<b>Could not load prices.</b> Check the connection and reload. Detail: " + d,
+    newItemCat:"Geral"
+  }
+};
+function t(key){ return I18N[state.lang][key]; }
+
+// ---------------------------------------------------------------------
+// Utilidades
+// ---------------------------------------------------------------------
+function escAttr(s){
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+const escHtml = escAttr;
+function loc(){ return state.lang === 'en' ? 'en-US' : 'pt-BR'; }
+function fmtBRL(v){
+  if(v === null || v === undefined || isNaN(v)) return '—';
+  return 'R$ ' + Number(v).toLocaleString(loc(), {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+function fmtPct(v){
+  if(v === null || v === undefined || isNaN(v)) return '—';
+  return (v*100).toLocaleString(loc(), {minimumFractionDigits:0, maximumFractionDigits:2}) + '%';
+}
+function fmtInput(v){
+  if(v === null || v === undefined || isNaN(v)) return '';
+  return Number(v).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:4, useGrouping:false});
+}
+// Aceita 12,5 · 12.5 · 1.234,56 · R$ 1.234,56 · 3,25% — devolve número, null (vazio) ou NaN.
+function parseNum(v){
+  if(v === null || v === undefined) return null;
+  if(typeof v === 'number') return isFinite(v) ? v : NaN;
+  let s = String(v).replace(/R\$|\s|%/gi, '').trim();
+  if(s === '' || s === '-' || s === '—') return null;
+  if(s.indexOf(',') >= 0){ s = s.replace(/\./g, '').replace(',', '.'); }
+  else if((s.match(/\./g) || []).length > 1){ s = s.replace(/\./g, ''); }
+  const n = Number(s);
+  return isFinite(n) ? n : NaN;
+}
+function semAcento(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
+function nTiers(){ return N_TIERS[state.audience === 'interna' ? 'interna' : 'representante']; }
+function tierLabel(i){ return t('tableCol') + ' ' + (i+1); }
+function isInterna(){ return state.audience === 'interna'; }
+function editAtivo(){ return isInterna() && state.editOn && !state.quoteMode && !state.tableMode; }
+
+// Categorias na ordem do catálogo; a cor do filete segue essa ordem.
+function categorias(list){
+  const cats = [];
+  (list || PRODUCTS).forEach(p=>{ if(!cats.includes(p.cat)) cats.push(p.cat); });
+  return cats;
+}
+function catColor(cat){
+  const i = categorias().indexOf(cat);
+  return String((i < 0 ? 0 : i) % 4 + 1);
+}
+
+// Itens da versão em exibição. O servidor já não entrega ao representante
+// os itens ocultos; quem é da Interna e abre a visão Representante vê a
+// lista como o representante veria.
+function linhasDaVersao(){
+  return isInterna() ? PRODUCTS.slice() : PRODUCTS.filter(p=>p.visivel);
+}
+function precoSalvo(p, icms, i){ return (p.precos[icms] || [])[i]; }
+
+// ---------------------------------------------------------------------
+// Toast
+// ---------------------------------------------------------------------
+const TOAST_MS = 2200;
+function toast(html, off){
+  const wrap = document.getElementById('toastWrap');
+  if(!wrap) return;
+  while(wrap.children.length >= 2) wrap.removeChild(wrap.firstElementChild);
+  const el = document.createElement('div');
+  el.className = 'toast' + (off ? ' off' : '');
+  el.setAttribute('role', 'status');
+  el.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#' + (off ? 'i-minus' : 'i-check') + '"></use></svg>' + html;
+  wrap.appendChild(el);
+  setTimeout(()=>{
+    el.classList.add('leaving');
+    setTimeout(()=>{ if(el.parentNode) el.parentNode.removeChild(el); }, 170);
+  }, TOAST_MS);
+}
+function selectedRowCount(){ return Object.keys(state.selRows).filter(k=>state.selRows[k]).length; }
+function toastPick(code, colLabel, off){
+  let body = '<span>' + (off ? t('toastOut') : t('toastIn')) + '</span><b>' + escHtml(code) + '</b>';
+  if(!off && colLabel) body += '<span class="tsep">·</span><span>' + escHtml(colLabel) + '</span>';
+  body += '<span class="tcount">' + t('toastTotal')(selectedRowCount()) + '</span>';
+  toast(body, off);
+}
+function toastColumn(n, colLabel, off){
+  let body = '<span>' + (off ? t('toastColOut')(n) : t('toastColIn')(n)) + '</span>';
+  if(!off && colLabel) body += '<span class="tsep">·</span><span>' + escHtml(colLabel) + '</span>';
+  body += '<span class="tcount">' + t('toastTotal')(selectedRowCount()) + '</span>';
+  toast(body, off);
+}
+async function confirmar(msg){
+  if(window.FiorellaUI && window.FiorellaUI.confirm){
+    try{ return await window.FiorellaUI.confirm({ message: msg }); }catch(e){}
+  }
+  return window.confirm(msg);
+}
+
+// ---------------------------------------------------------------------
+// Orçamento
+// ---------------------------------------------------------------------
+function rowColOf(code){
+  const v = state.rowCol[code];
+  const n = nTiers();
+  if(v !== undefined && Number(v) < n) return String(v);
+  return '0';
+}
+function priceForRow(p){ return precoSalvo(p, state.icms, Number(rowColOf(p.code))); }
+function colPickBtn(col, codes){
+  const cheio = codes.length > 0 && codes.every(c => state.selRows[c] && rowColOf(c) === String(col));
+  return '<button class="col-pick'+(cheio?' on':'')+'" type="button" data-col="'+col+'"'
+       + ' title="'+escAttr(cheio ? t('colPickNone') : t('colPickAll'))+'">'
+       + (cheio ? t('colPickNoneShort') : t('colPickAllShort')) + '</button>';
+}
+// Itens marcados que perderam o preço (troca de ICMS, por exemplo) saem
+// da seleção: o orçamento nunca leva um "—".
+function limparSelecaoSemPreco(){
+  Object.keys(state.selRows).forEach(code=>{
+    const p = PRODUCTS.find(x=>x.code === code);
+    const v = p ? priceForRow(p) : null;
+    if(!p || v === null || v === undefined || (!isInterna() && !p.visivel)){
+      delete state.selRows[code]; delete state.rowCol[code];
+    }
+  });
+}
+
+// ---------------------------------------------------------------------
+// Edição direta (Interna)
+// ---------------------------------------------------------------------
+function editVal(p, icms, i){
+  const e = state.edits[p.code];
+  if(e && e.p && e.p[icms] && Object.prototype.hasOwnProperty.call(e.p[icms], i)) return e.p[icms][i];
+  return precoSalvo(p, icms, i);
+}
+function editIpi(p){
+  const e = state.edits[p.code];
+  if(e && Object.prototype.hasOwnProperty.call(e, 'ipi')) return e.ipi;
+  return p.ipi;
+}
+function contaEdicoes(){
+  let n = 0;
+  Object.keys(state.edits).forEach(code=>{
+    const e = state.edits[code];
+    if(Object.prototype.hasOwnProperty.call(e, 'ipi')) n++;
+    Object.keys(e.p || {}).forEach(ic=>{ n += Object.keys(e.p[ic]).length; });
+  });
+  return n + Object.keys(state.removals).length;
+}
+function registraEdicao(code, kind, icms, i, raw){
+  const p = PRODUCTS.find(x=>x.code === code);
+  if(!p) return false;
+  let v = parseNum(raw);
+  if(Number.isNaN(v)) return false;               // inválido: não registra
+  if(kind === 'ipi' && v !== null) v = v / 100;   // campo de IPI é em %
+  const e = state.edits[code] || (state.edits[code] = { p:{} });
+  if(kind === 'ipi'){
+    if(v === p.ipi || (v !== null && p.ipi !== null && Math.abs(v - p.ipi) < 1e-9)) delete e.ipi;
+    else e.ipi = v;
+  } else {
+    const orig = precoSalvo(p, icms, i);
+    const igual = (v === orig) || (v !== null && orig !== null && Math.abs(v - orig) < 1e-9);
+    e.p[icms] = e.p[icms] || {};
+    if(igual) delete e.p[icms][i]; else e.p[icms][i] = v;
+    if(!Object.keys(e.p[icms]).length) delete e.p[icms];
+  }
+  if(!Object.prototype.hasOwnProperty.call(e, 'ipi') && !Object.keys(e.p).length) delete state.edits[code];
+  return true;
+}
+function atualizaEditBar(){
+  const bar = document.getElementById('editBar');
+  const n = contaEdicoes();
+  bar.hidden = !(n > 0);
+  document.getElementById('editBarTxt').textContent = t('editBar')(n);
+}
+async function salvarEdicoes(){
+  const btn = document.getElementById('editSaveBtn');
+  btn.disabled = true;
+  try{
+    const mudados = [];
+    Object.keys(state.edits).forEach(code=>{
+      if(state.removals[code]) return;
+      const p = PRODUCTS.find(x=>x.code === code);
+      if(!p) return;
+      const e = state.edits[code];
+      const novo = JSON.parse(JSON.stringify(p));
+      if(Object.prototype.hasOwnProperty.call(e, 'ipi')) novo.ipi = e.ipi;
+      Object.keys(e.p || {}).forEach(ic=>{
+        Object.keys(e.p[ic]).forEach(i=>{ novo.precos[ic][Number(i)] = e.p[ic][i]; });
+      });
+      mudados.push(novo);
+    });
+    await salvarProdutos(mudados);
+    await removerProdutos(Object.keys(state.removals));
+    state.edits = {}; state.removals = {};
+    await carregar();
+    toast('<span>' + t('editSaved') + '</span>');
+    render();
+  }catch(err){
+    showAdminMsg(t('saveFail')(describeError(err)), false);
+    toast('<span>' + escHtml(t('saveFail')(describeError(err))) + '</span>', true);
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+// Olho e setas: gravam na hora, como na tabela da Wendell.
+let admOcupado = false;
+function admCell(p, pos){
+  const vis = p.visivel !== false;
+  const noTopo = !pos || pos.i === 0;
+  const noFim  = !pos || pos.i === pos.n - 1;
+  const btn = (cls, extra, tip, icone, off, dis) =>
+      '<button class="' + cls + (off ? ' off' : '') + '" type="button" data-code="' + escAttr(p.code) + '"' + extra
+    + (dis ? ' disabled' : '') + ' title="' + escAttr(tip) + '">'
+    + '<svg class="ico" aria-hidden="true"><use href="#' + icone + '"></use></svg></button>';
+  let html = '<td class="adm-col no-print"><span class="adm-ctl">'
+    + btn('adm-eye', ' data-vis="' + (vis ? '1' : '0') + '"', vis ? t('hideTip') : t('showTip'), vis ? 'i-eye' : 'i-eye-off', !vis, false)
+    + btn('adm-move', ' data-dir="cima"', t('upTip'), 'i-arrow-up', false, noTopo)
+    + btn('adm-move', ' data-dir="baixo"', t('downTip'), 'i-arrow-down', false, noFim);
+  if(editAtivo()){
+    html += btn('row-del', '', t('removeTip'), 'i-trash', false, false);
+  }
+  return html + '</span></td>';
+}
+function posPorCategoria(){
+  const porCat = {}, mapa = {};
+  PRODUCTS.forEach(p=>{ (porCat[p.cat] = porCat[p.cat] || []).push(p.code); });
+  Object.keys(porCat).forEach(c=>{
+    porCat[c].forEach((code,i)=>{ mapa[code] = { i:i, n:porCat[c].length }; });
+  });
+  return mapa;
+}
+function bindAdmControls(){
+  document.querySelectorAll('button.adm-eye').forEach(btn=>{
+    btn.addEventListener('click', async (ev)=>{
+      ev.stopPropagation();
+      if(admOcupado) return;
+      const p = PRODUCTS.find(x=>x.code === btn.dataset.code);
+      if(!p) return;
+      admOcupado = true; btn.classList.add('ocupado');
+      const novo = Object.assign({}, p, { visivel: !p.visivel });
+      try{
+        await salvarProdutos([novo]);
+        p.visivel = novo.visivel;
+        toast('<span>' + (p.visivel ? t('admShown') : t('admHidden')) + '</span><b>' + escHtml(p.code) + '</b>', !p.visivel);
+      }catch(err){
+        console.warn(err);
+        toast('<span>' + t('admErro') + '</span><b>' + escHtml(p.code) + '</b>', true);
+      }
+      admOcupado = false;
+      render();
+    });
+  });
+  document.querySelectorAll('button.adm-move').forEach(btn=>{
+    btn.addEventListener('click', async (ev)=>{
+      ev.stopPropagation();
+      if(admOcupado || btn.disabled) return;
+      const code = btn.dataset.code;
+      const p = PRODUCTS.find(x=>x.code === code);
+      if(!p) return;
+      const familia = PRODUCTS.filter(x=>x.cat === p.cat);
+      const i = familia.indexOf(p);
+      const j = btn.dataset.dir === 'cima' ? i - 1 : i + 1;
+      if(j < 0 || j >= familia.length) return;
+      admOcupado = true; btn.classList.add('ocupado');
+      // Renumera a família inteira (pode haver ordens repetidas) e troca os dois.
+      const base = Math.min.apply(null, familia.map(x=>x.ordem));
+      const nova = familia.slice();
+      nova[i] = familia[j]; nova[j] = familia[i];
+      const gravar = nova.map((x,k)=> Object.assign({}, x, { ordem: base + k }));
+      try{
+        await salvarProdutos(gravar);
+        gravar.forEach(g=>{ const o = PRODUCTS.find(x=>x.code === g.code); if(o) o.ordem = g.ordem; });
+        ordenar(PRODUCTS);
+        toast('<span>' + t('admMoved') + '</span><b>' + escHtml(code) + '</b>');
+      }catch(err){
+        console.warn(err);
+        toast('<span>' + t('admErro') + '</span><b>' + escHtml(code) + '</b>', true);
+      }
+      admOcupado = false;
+      render();
+    });
+  });
+  document.querySelectorAll('button.row-del').forEach(btn=>{
+    btn.addEventListener('click', (ev)=>{
+      ev.stopPropagation();
+      const code = btn.dataset.code;
+      if(state.removals[code]) delete state.removals[code]; else state.removals[code] = true;
+      render();
+    });
+  });
+}
+
+// ---------------------------------------------------------------------
+// Render
+// ---------------------------------------------------------------------
+function applyStaticTexts(){
+  const set = (id, txt)=>{ const el = document.getElementById(id); if(el) el.textContent = txt; };
+  const setH = (id, html)=>{ const el = document.getElementById(id); if(el) el.innerHTML = html; };
+  // O Fiorella UI pendura a versão do layout dentro do título: não apagar.
+  const h1 = document.getElementById('txt-title');
+  if(h1){
+    if(h1.firstChild && h1.firstChild.nodeType === 3) h1.firstChild.textContent = t('title');
+    else h1.insertBefore(document.createTextNode(t('title')), h1.firstChild);
+  }
+  set('txt-subtitle', t('subtitle'));
+  set('txt-profileTitle', t('profileTitle'));
+  set('txt-moduleLabel', t('moduleLabel'));
+  set('txt-btn-repr', t('repr'));
+  set('txt-btn-int', t('int'));
+  set('txt-viewModeLabel', t('viewModeLabel'));
+  set('txt-btn-viewTable', t('viewTable'));
+  set('txt-btn-viewItem', t('viewItem'));
+  set('txt-filtersTitle', t('filtersTitle'));
+  set('txt-icmsLabel', t('icmsLabel'));
+  set('txt-categoryLabel', t('categoryLabel'));
+  set('txt-searchLabel', t('searchLabel'));
+  document.getElementById('searchInput').placeholder = t('searchPlaceholder');
+  set('txt-quoteTitle', t('quoteTitle'));
+  set('txt-quoteBtn', t('quoteBtn'));
+  set('txt-quoteClientLabel', t('quoteClientLabel'));
+  document.getElementById('quoteClient').placeholder = t('quoteClientPlaceholder');
+  set('txt-selNone', t('selNone'));
+  set('txt-quoteHint', t('quoteHint'));
+  set('txt-pdfFullBtn', t('pdfFullBtn'));
+  set('txt-pdfBtn', t('pdfBtn'));
+  set('txt-footerNote', t('footerNote'));
+  const pwt = document.querySelector('#txt-pwTitle span'); if(pwt) pwt.textContent = t('pwTitle');
+  set('txt-pwText', t('pwText'));
+  set('txt-focoTitulo', t('focoTitulo'));
+  set('txt-focoVoltar', t('focoVoltar'));
+  set('txt-focoVoltarLongo', t('focoVoltarLongo'));
+  set('txt-focoBuscaLabel', t('focoBuscaLabel'));
+  document.getElementById('focoBusca').placeholder = t('focoBuscaPlaceholder');
+  // alimentação
+  set('txt-feedTitle', t('feedTitle'));
+  set('txt-impTitle', t('impTitle'));
+  setH('txt-impHint', t('impHint'));
+  set('txt-impIcmsLabel', t('impIcmsLabel'));
+  set('txt-impTierLabel', t('impTierLabel'));
+  set('txt-impBtn', t('impBtn'));
+  set('txt-modelBtn', t('modelBtn'));
+  set('txt-editTitle', t('editTitle'));
+  set('txt-editHint', t('editHint'));
+  set('txt-editSwitch', t('editSwitch'));
+  set('txt-editDiscard', t('editDiscard'));
+  set('txt-editSave', t('editSave'));
+  set('txt-condTitle', t('condTitle'));
+  set('txt-condVig', t('condVig'));
+  set('txt-condPrazo', t('condPrazo'));
+  set('txt-condFrete', t('condFrete'));
+  set('txt-condInc', t('condInc'));
+  set('txt-condInc2', t('condInc2'));
+  set('txt-condObs', t('condObs'));
+  set('txt-condSave', t('condSave'));
+  const tierSel = document.getElementById('impTier');
+  const atual = tierSel.value || '1';
+  tierSel.innerHTML = Array.from({length:N_TIERS.interna}, (_,k)=>
+    '<option value="'+(k+1)+'">'+escHtml(t('tierOpt')(k+1))+'</option>').join('');
+  tierSel.value = atual;
+  updateClock();
+}
+function updateClock(){
+  const el = document.getElementById('clockPill');
+  if(el) el.textContent = new Date().toLocaleDateString(loc(), {day:'2-digit', month:'short', year:'numeric'});
+}
+
+function renderSetupAlert(){
+  const el = document.getElementById('setupAlert');
+  if(DB_STATUS.ok){ el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = DB_STATUS.faltaBanco ? t('setupMissing') : t('setupError')(escHtml(DB_STATUS.erro));
+}
+
+function renderCollapse(prefix, open, badge){
+  const toggle = document.getElementById(prefix + 'Toggle');
+  const body = document.getElementById(prefix + 'Body');
+  const head = document.getElementById(prefix + 'Head');
+  if(!toggle) return;
+  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  body.hidden = !open;
+  head.classList.toggle('open', open);
+  const exp = document.getElementById('txt-' + prefix + 'Expand');
+  if(exp) exp.textContent = open ? t(prefix + 'Collapse') : t(prefix + 'Expand');
+  const b = document.getElementById(prefix + (prefix === 'quote' ? 'HeadCount' : 'HeadInfo'));
+  if(b) b.textContent = badge || '';
+}
+
+function contaPrecos(){
+  let n = 0;
+  PRODUCTS.forEach(p=> ICMS_LIST.forEach(i=> p.precos[i].forEach(v=>{ if(v !== null) n++; })));
+  return n;
+}
+
+function renderControls(){
+  document.querySelectorAll('#audienceSeg button').forEach(b=>{
+    b.classList.toggle('active', b.dataset.val === state.audience);
+  });
+  document.getElementById('txt-btn-int').classList.toggle('locked', !INTERNA_OK);
+  document.querySelectorAll('#icmsSeg button').forEach(b=> b.classList.toggle('active', b.dataset.val === state.icms));
+  document.querySelectorAll('#viewModeSeg button').forEach(b=>{
+    b.classList.toggle('active', b.dataset.val === (state.focoOn ? 'item' : 'tabela'));
+  });
+  const feed = document.getElementById('feedPanel');
+  feed.hidden = !isInterna();
+  if(isInterna()){
+    renderCollapse('feed', state.feedOpen, t('feedInfo')(PRODUCTS.length, contaPrecos()));
+    document.getElementById('editChk').checked = !!state.editOn;
+    // As condições só são reescritas quando o campo não está em uso.
+    ['vigencia','prazo_pgto','frete','impostos_inclusos','impostos_a_incluir','obs'].forEach(k=>{
+      const inp = document.getElementById('cond-' + k);
+      if(inp && document.activeElement !== inp) inp.value = META[k] || '';
+    });
+  }
+  const sel = selectedRowCount();
+  renderCollapse('quote', state.quoteOpen, sel ? t('quoteCount')(sel) : '');
+  const cnt = document.getElementById('quoteCount');
+  if(cnt) cnt.textContent = t('quoteCount')(sel);
+  atualizaEditBar();
+}
+
+function renderCatChips(rows){
+  const wrap = document.getElementById('catChips');
+  wrap.innerHTML = '';
+  const nSel = Object.keys(state.cats).filter(k=>state.cats[k]).length;
+  const all = document.createElement('button');
+  all.className = 'chip' + (nSel === 0 ? ' active' : '');
+  all.textContent = t('allCat');
+  all.onclick = ()=>{ state.cats = {}; render(); };
+  wrap.appendChild(all);
+  categorias(rows).forEach(c=>{
+    const chip = document.createElement('button');
+    const on = !!state.cats[c];
+    chip.className = 'chip' + (on ? ' active' : '');
+    if(on) chip.insertAdjacentHTML('beforeend', '<svg class="ico sm" aria-hidden="true"><use href="#i-check"></use></svg>');
+    chip.appendChild(document.createTextNode(c));
+    chip.onclick = ()=>{ if(state.cats[c]) delete state.cats[c]; else state.cats[c] = true; render(); };
+    wrap.appendChild(chip);
+  });
+}
+
+function filtraBusca(rows, busca){
+  const terms = String(busca || '').split(/[,;\n]+/).map(s=>semAcento(s)).filter(Boolean);
+  if(!terms.length) return rows;
+  return rows.filter(p=>{
+    const alvo = semAcento(p.code + ' ' + p.descricao + ' ' + p.cor);
+    return terms.some(q => alvo.includes(q));
+  });
+}
+
+function render(){
+  applyStaticTexts();
+  renderSetupAlert();
+  limparSelecaoSemPreco();
+  renderControls();
+
+  const todas = linhasDaVersao();
+  renderCatChips(todas);
+
+  const quote = state.quoteMode;
+  const soMarcados = quote || state.tableMode;
+  const interna = isInterna();
+  const editando = editAtivo();
+  const showAdm = interna && !soMarcados;
+  const posCat = showAdm ? posPorCategoria() : {};
+  const n = nTiers();
+  const tiers = Array.from({length:n}, (_,i)=>i);
+  const icms = state.icms;
+
+  let rows = todas;
+  if(soMarcados){
+    rows = rows.filter(p => state.selRows[p.code]);
+  } else {
+    const selCats = Object.keys(state.cats).filter(k=>state.cats[k]);
+    if(selCats.length) rows = rows.filter(p=>selCats.indexOf(p.cat) >= 0);
+    rows = filtraBusca(rows, state.search);
+  }
+  const codigosEmTela = rows.map(p=>p.code);
+
+  // Colunas opcionais: só aparecem se algum item tiver o dado.
+  const showDesc = todas.some(p=>p.descricao);
+  const showCor  = todas.some(p=>p.cor);
+  const showUn   = todas.some(p=>p.unidade);
+  const showIpi  = editando || todas.some(p=>p.ipi !== null);
+
+  const grouped = {};
+  rows.forEach(p=>{ (grouped[p.cat] = grouped[p.cat] || []).push(p); });
+
+  const cont = document.getElementById('content');
+  cont.innerHTML = '';
+
+  const modTxt = interna ? t('int') : t('repr');
+  const hoje = new Date().toLocaleDateString(loc());
+  const vig = META.vigencia ? ' · ' + escHtml(META.vigencia) : '';
+  if(quote){
+    const cli = (state.quoteClient||'').trim();
+    document.getElementById('printSummary').innerHTML =
+      t('quoteDocTitle') + ' &nbsp;<span class="icms-badge">ICMS ' + icms + '%</span>&nbsp;'
+      + (cli ? ' · ' + t('quoteClientPrefix') + ' ' + escHtml(cli) : '') + ' · ' + hoje;
+  } else {
+    document.getElementById('printSummary').innerHTML =
+      t('title') + ' &nbsp;<span class="icms-badge">ICMS ' + icms + '%</span>&nbsp; · '
+      + modTxt + vig + ' · ' + hoje
+      + (state.tableMode ? ' · ' + rows.length + ' ' + t('selectedSuffix') : '');
+  }
+
+  if(!PRODUCTS.length){
+    cont.innerHTML = '<div class="panel"><div class="empty-state">'
+      + escHtml(interna ? t('emptyCatalogInt') : t('emptyCatalog')) + '</div></div>';
+  } else if(rows.length === 0){
+    cont.innerHTML = '<div class="panel"><div class="empty-state">'+t('emptyState')+'</div></div>';
+  } else {
+    Object.keys(grouped).forEach(catName=>{
+      const catRows = grouped[catName];
+      const section = document.createElement('section');
+      section.className = 'panel cat-block';
+      section.dataset.catcolor = catColor(catName);
+      section.innerHTML = '<div class="cat-heading"><h2>'+escHtml(catName)+'</h2><span class="cat-count">'
+        + catRows.length + ' ' + t('itemsSuffix') + '</span></div>';
+
+      const table = document.createElement('table');
+      table.className = 'price-table' + (quote ? ' quote-only' : '');
+      let thead = '<thead><tr>';
+      if(showAdm) thead += '<th class="adm-col no-print"></th>';
+      thead += '<th class="left code-col">'+t('codeCol')+'</th>';
+      if(showDesc) thead += '<th class="left desc-col">'+t('descCol')+'</th>';
+      if(showCor)  thead += '<th class="left color-col">'+t('colorCol')+'</th>';
+      if(showUn)   thead += '<th class="un-col">'+t('unCol')+'</th>';
+      if(quote){
+        thead += '<th>'+t('priceCol')+'</th>';
+      } else {
+        tiers.forEach(i=>{
+          thead += '<th>' + (editando ? '' : colPickBtn(i, codigosEmTela.filter(c=>{
+                     const p = PRODUCTS.find(x=>x.code === c); return p && precoSalvo(p, icms, i) !== null; })))
+                +  tierLabel(i) + '</th>';
+        });
+      }
+      if(showIpi) thead += '<th class="ipi-col">'+t('ipiCol')+'</th>';
+      thead += '</tr></thead>';
+      table.innerHTML = thead;
+
+      const tbody = document.createElement('tbody');
+      catRows.forEach(p=>{
+        const tr = document.createElement('tr');
+        const picked = state.selRows[p.code] ? rowColOf(p.code) : null;
+        if(picked !== null && !editando) tr.classList.add('row-selected');
+        if(!p.visivel) tr.classList.add('row-oculto');
+        if(state.removals[p.code]) tr.classList.add('row-removida');
+        let tds = '';
+        if(showAdm) tds += admCell(p, posCat[p.code]);
+        tds += '<td class="code">'+escHtml(p.code)+'</td>';
+        if(showDesc) tds += '<td class="desc-cell">'+escHtml(p.descricao || '—')+'</td>';
+        if(showCor)  tds += '<td class="color-cell">'+escHtml(p.cor || '—')+'</td>';
+        if(showUn)   tds += '<td class="un-cell">'+escHtml(p.unidade || '—')+'</td>';
+        if(quote){
+          tds += '<td class="price">'+fmtBRL(priceForRow(p))+'</td>';
+        } else if(editando){
+          tiers.forEach(i=>{
+            const orig = precoSalvo(p, icms, i), v = editVal(p, icms, i);
+            const changed = !(v === orig || (v !== null && orig !== null && Math.abs(v-orig) < 1e-9));
+            tds += '<td class="price edit-cell"><input class="price-in'+(changed?' changed':'')+'" inputmode="decimal"'
+                +  ' data-code="'+escAttr(p.code)+'" data-kind="preco" data-i="'+i+'" value="'+fmtInput(v)+'"'
+                +  ' placeholder="—" aria-label="'+escAttr(p.code+' '+tierLabel(i))+'"></td>';
+          });
+        } else {
+          tiers.forEach(i=>{
+            const v = precoSalvo(p, icms, i);
+            if(v === null){
+              tds += '<td class="price vazio">—</td>';
+            } else {
+              const on = (picked === String(i));
+              tds += '<td class="price pick-cell'+(on?' picked':'')+'" data-code="'+escAttr(p.code)+'" data-col="'+i+'">'
+                  +  fmtBRL(v) + '</td>';
+            }
+          });
+        }
+        if(showIpi){
+          if(editando){
+            const orig = p.ipi, v = editIpi(p);
+            const changed = !(v === orig || (v !== null && orig !== null && Math.abs(v-orig) < 1e-9));
+            tds += '<td class="ipi ipi-col edit-cell"><input class="price-in ipi-in'+(changed?' changed':'')+'" inputmode="decimal"'
+                +  ' data-code="'+escAttr(p.code)+'" data-kind="ipi" value="'+(v === null ? '' : fmtInput(v*100))+'"'
+                +  ' placeholder="%" aria-label="'+escAttr(p.code+' IPI')+'"></td>';
+          } else {
+            tds += '<td class="ipi ipi-col">'+(p.ipi !== null ? fmtPct(p.ipi) : '—')+'</td>';
+          }
+        }
+        tr.innerHTML = tds;
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      section.appendChild(table);
+      cont.appendChild(section);
+    });
+  }
+
+  // Rodapé de condições — só o que estiver preenchido
+  const itens = [
+    ['vigencia', t('vigLabel')], ['frete', t('freightLabel')],
+    ['impostos_inclusos', t('taxIncludedLabel')], ['impostos_a_incluir', t('taxToAddLabel')],
+    ['prazo_pgto', t('paymentLabel')], ['obs', t('obsLabel')]
+  ].filter(([k])=> META[k] && String(META[k]).trim());
+  if(itens.length && PRODUCTS.length){
+    const foot = document.createElement('div');
+    foot.className = 'footnotes';
+    foot.innerHTML = itens.map(([k,l])=>
+      '<div class="footnote-item"><div class="flabel">'+escHtml(l)+'</div><div class="fval">'+escHtml(META[k])+'</div></div>').join('');
+    cont.appendChild(foot);
+  }
+
+  if(!soMarcados && !editando) bindSelection(codigosEmTela);
+  if(editando) bindEditInputs();
+  if(showAdm) bindAdmControls();
+  if(typeof fitTablesToScreen === 'function') fitTablesToScreen();
+  atualizaFoco();
+}
+
+function bindSelection(codigosEmTela){
+  document.querySelectorAll('button.col-pick').forEach(btn=>{
+    btn.addEventListener('click', (ev)=>{
+      ev.stopPropagation();
+      const col = btn.dataset.col;
+      const comPreco = codigosEmTela.filter(c=>{
+        const p = PRODUCTS.find(x=>x.code === c); return p && precoSalvo(p, state.icms, Number(col)) !== null;
+      });
+      const cheio = comPreco.length > 0 && comPreco.every(c => state.selRows[c] && rowColOf(c) === col);
+      comPreco.forEach(c=>{
+        if(cheio){ delete state.selRows[c]; delete state.rowCol[c]; }
+        else { state.selRows[c] = true; state.rowCol[c] = col; }
+      });
+      toastColumn(comPreco.length, tierLabel(Number(col)), cheio);
+      render();
+    });
+  });
+  document.querySelectorAll('td.pick-cell').forEach(cell=>{
+    cell.addEventListener('click', ()=>{
+      const code = cell.dataset.code, col = cell.dataset.col;
+      const already = state.selRows[code] && rowColOf(code) === col;
+      if(already){ delete state.selRows[code]; delete state.rowCol[code]; }
+      else { state.selRows[code] = true; state.rowCol[code] = col; }
+      toastPick(code, already ? '' : tierLabel(Number(col)), already);
+      render();
+    });
+  });
+}
+
+function bindEditInputs(){
+  document.querySelectorAll('input.price-in').forEach(inp=>{
+    inp.addEventListener('input', ()=>{
+      const ok = registraEdicao(inp.dataset.code, inp.dataset.kind, state.icms, Number(inp.dataset.i), inp.value);
+      const p = PRODUCTS.find(x=>x.code === inp.dataset.code);
+      let changed = false;
+      if(ok && p){
+        if(inp.dataset.kind === 'ipi'){
+          const v = editIpi(p); changed = !(v === p.ipi || (v !== null && p.ipi !== null && Math.abs(v-p.ipi) < 1e-9));
+        } else {
+          const i = Number(inp.dataset.i), v = editVal(p, state.icms, i), o = precoSalvo(p, state.icms, i);
+          changed = !(v === o || (v !== null && o !== null && Math.abs(v-o) < 1e-9));
+        }
+      }
+      inp.classList.toggle('changed', changed);
+      inp.style.borderColor = ok ? '' : 'var(--neg)';
+      atualizaEditBar();
+    });
+    // Enter desce para a linha de baixo, como numa planilha.
+    inp.addEventListener('keydown', (ev)=>{
+      if(ev.key !== 'Enter') return;
+      ev.preventDefault();
+      const todos = Array.from(document.querySelectorAll('input.price-in[data-kind="'+inp.dataset.kind+'"]'
+        + (inp.dataset.i !== undefined ? '[data-i="'+inp.dataset.i+'"]' : '')));
+      const k = todos.indexOf(inp);
+      const prox = todos[k + (ev.shiftKey ? -1 : 1)];
+      if(prox){ prox.focus(); prox.select(); }
+    });
+  });
+}
+
+// ---------------------------------------------------------------------
+// Modo foco
+// ---------------------------------------------------------------------
+let focoListaTimer = null;
+let focoIgnoraAbertura = false;
+function focoCandidatos(rows){
+  const q = (state.focoBusca || '').trim();
+  if(!q) return state.focoLista ? rows.slice() : [];
+  return filtraBusca(rows, q);
+}
+function focoSelecionados(rows){
+  const achados = [];
+  state.focoCodes.forEach(code=>{ const p = rows.find(x=>x.code === code); if(p) achados.push(p); });
+  state.focoCodes = achados.map(p=>p.code);
+  return achados;
+}
+function focoAdicionar(code){
+  if(state.focoCodes.indexOf(code) < 0) state.focoCodes.push(code);
+  state.focoBusca = '';
+  const si = document.getElementById('focoBusca');
+  if(si) si.value = '';
+  state.focoLista = false;
+  clearTimeout(focoListaTimer);
+  atualizaFoco();
+  if(si){ focoIgnoraAbertura = true; si.focus(); }
+}
+function renderFocoChips(rows){
+  const wrap = document.getElementById('focoChosen');
+  if(!state.focoCodes.length){ wrap.hidden = true; wrap.innerHTML = ''; return; }
+  wrap.hidden = false;
+  wrap.innerHTML = focoSelecionados(rows).map(p=>
+    '<span class="fc-chip">'+escHtml(p.code)
+    + '<button class="fc-x" type="button" data-code="'+escAttr(p.code)+'" title="'+escAttr(t('focoRemove'))+'"'
+    + ' aria-label="'+escAttr(t('focoRemove'))+'">✕</button></span>').join('');
+  wrap.querySelectorAll('button.fc-x').forEach(b=>{
+    b.onclick = ()=>{ state.focoCodes = state.focoCodes.filter(c=>c !== b.dataset.code); atualizaFoco(); };
+  });
+}
+function focoFicha(p){
+  let chips = '';
+  if(p.unidade) chips += '<span class="foco-chip">'+escHtml(t('unCol'))+' '+escHtml(p.unidade)+'</span>';
+  if(p.cor) chips += '<span class="foco-chip">'+escHtml(p.cor)+'</span>';
+  chips += '<span class="foco-chip">'+t('ipiCol')+' '+(p.ipi !== null ? fmtPct(p.ipi) : '—')+'</span>';
+  chips += '<span class="foco-chip">ICMS '+state.icms+'%</span>';
+  if(!p.visivel) chips += '<span class="foco-chip alerta">'+escHtml(t('focoHidden'))+'</span>';
+  let html = '<div class="foco-card"><div class="foco-head"><span class="fh-txt">'
+    + '<span class="foco-cat">'+escHtml(p.cat)+'</span>'
+    + '<h2 class="foco-code">'+escHtml(p.code)+'</h2>'
+    + (p.descricao ? '<span class="foco-desc" style="display:block;font-size:13px;color:var(--ink-2);margin:2px 0 6px">'+escHtml(p.descricao)+'</span>' : '')
+    + '<span class="foco-chips">'+chips+'</span></span></div>';
+  for(let i = 0; i < nTiers(); i++){
+    const v = precoSalvo(p, state.icms, i);
+    html += '<div class="foco-tier"><span class="ft-l"><span class="ft-name">'+tierLabel(i)+'</span></span>'
+         +  '<span class="ft-sep" aria-hidden="true"></span>'
+         +  '<span class="ft-price'+(v === null ? ' vazio' : '')+'">'+fmtBRL(v)+'</span></div>';
+  }
+  return html + '</div>';
+}
+function renderFoco(rows, cont){
+  const sel = focoSelecionados(rows);
+  const cands = focoCandidatos(rows).filter(p=>state.focoCodes.indexOf(p.code) < 0);
+  const busca = (state.focoBusca || '').trim();
+  let html = '';
+  if((busca || state.focoLista) && cands.length){
+    html += '<div class="foco-pick"><p class="foco-pick-title">'
+         +  escHtml(busca ? t('focoPickTitle')(cands.length) : t('focoPickTodos')(cands.length)) + '</p>';
+    cands.forEach(p=>{
+      html += '<button class="foco-opt" type="button" data-code="'+escAttr(p.code)+'">'
+           +  '<span class="fo-code">'+escHtml(p.code)+'</span>'
+           +  '<span class="fo-color">'+escHtml(p.descricao || p.cor || '')+'</span>'
+           +  '<span class="fo-cat">'+escHtml(p.cat)+'</span></button>';
+    });
+    html += '</div>';
+  } else if(!sel.length){
+    html += '<div class="foco-hint"><svg class="ico" aria-hidden="true"><use href="#i-search"></use></svg>'
+         +  '<b>'+escHtml(busca ? t('focoNoMatch') : t('focoHintTitle'))+'</b>'
+         +  '<span>'+escHtml(t('focoHintText'))+'</span></div>';
+  }
+  if(sel.length){
+    html += '<div class="foco-grade">' + sel.map(focoFicha).join('') + '</div>';
+  }
+  const wrap = document.createElement('div');
+  wrap.className = 'foco-wrap';
+  wrap.innerHTML = html;
+  cont.appendChild(wrap);
+  wrap.querySelectorAll('button.foco-opt').forEach(b=>{ b.onclick = ()=> focoAdicionar(b.dataset.code); });
+}
+function renderFocoIcms(){
+  const wrap = document.getElementById('focoIcms');
+  wrap.innerHTML = ICMS_LIST.map(v=>
+    '<button type="button" data-val="'+v+'"'+(v===state.icms ? ' class="active"' : '')+'>'+v+'%</button>').join('');
+  wrap.querySelectorAll('button').forEach(b=>{
+    b.onclick = ()=>{ if(b.dataset.val === state.icms) return; state.icms = b.dataset.val; atualizaFoco(); };
+  });
+}
+function atualizaFoco(){
+  const modal = document.getElementById('focoModal');
+  modal.hidden = !state.focoOn;
+  document.body.classList.toggle('foco-aberto', !!state.focoOn);
+  if(!state.focoOn) return;
+  const rows = linhasDaVersao();
+  document.getElementById('focoContexto').textContent =
+    t('focoContexto')(isInterna() ? t('int') : t('repr'), state.icms) + (META.vigencia ? ' · ' + META.vigencia : '');
+  renderFocoIcms();
+  renderFocoChips(rows);
+  const corpo = document.getElementById('focoCorpo');
+  corpo.innerHTML = '';
+  renderFoco(rows, corpo);
+}
+const META_VIEWPORT = document.querySelector('meta[name="viewport"]');
+const VIEWPORT_ORIGINAL = META_VIEWPORT ? META_VIEWPORT.getAttribute('content') : '';
+function travarZoom(travar){
+  if(!META_VIEWPORT) return;
+  META_VIEWPORT.setAttribute('content', travar
+    ? 'width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no'
+    : VIEWPORT_ORIGINAL);
+}
+document.addEventListener('gesturestart', (ev)=>{ if(state.focoOn) ev.preventDefault(); });
+document.addEventListener('gesturechange', (ev)=>{ if(state.focoOn) ev.preventDefault(); });
+function abrirFocoJanela(){
+  state.focoOn = true; state.focoBusca = '';
+  document.getElementById('focoBusca').value = '';
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  renderControls();
+  atualizaFoco();
+  travarZoom(true);
+  const corpo = document.querySelector('.foco-box-corpo');
+  if(corpo) corpo.scrollTop = 0;
+}
+function fecharFocoJanela(){
+  state.focoOn = false;
+  travarZoom(false);
+  document.body.classList.remove('foco-aberto');
+  document.getElementById('focoModal').hidden = true;
+  document.getElementById('focoCorpo').innerHTML = '';
+  render();
+}
+document.querySelectorAll('#viewModeSeg button').forEach(btn=>{
+  btn.onclick = ()=>{
+    if(btn.dataset.val === 'item'){ if(!state.focoOn) abrirFocoJanela(); }
+    else if(state.focoOn){ fecharFocoJanela(); }
+  };
+});
+document.getElementById('focoFecharBtn').onclick = fecharFocoJanela;
+const focoBusca = document.getElementById('focoBusca');
+function abreListaFoco(){
+  clearTimeout(focoListaTimer);
+  if(state.focoLista) return;
+  state.focoLista = true;
+  atualizaFoco();
+}
+focoBusca.addEventListener('input', (e)=>{ state.focoBusca = e.target.value; state.focoLista = true; atualizaFoco(); });
+focoBusca.addEventListener('focus', ()=>{
+  clearTimeout(focoListaTimer);
+  if(focoIgnoraAbertura){ focoIgnoraAbertura = false; return; }
+  abreListaFoco();
+});
+focoBusca.addEventListener('click', ()=>{ focoIgnoraAbertura = false; abreListaFoco(); });
+focoBusca.addEventListener('blur', ()=>{
+  clearTimeout(focoListaTimer);
+  focoListaTimer = setTimeout(()=>{
+    const el = document.activeElement;
+    if(el && el.closest && el.closest('.foco-pick, .foco-box-busca')) return;
+    if(!state.focoLista) return;
+    state.focoLista = false;
+    atualizaFoco();
+  }, 180);
+});
+focoBusca.addEventListener('keydown', (e)=>{
+  if(e.key !== 'Enter') return;
+  e.preventDefault();
+  const primeiro = document.querySelector('#focoCorpo button.foco-opt');
+  if(primeiro) focoAdicionar(primeiro.dataset.code);
+});
+document.addEventListener('keydown', (ev)=>{
+  if(ev.key !== 'Escape' || !state.focoOn) return;
+  if(state.focoLista){ ev.preventDefault(); state.focoLista = false; focoBusca.blur(); atualizaFoco(); return; }
+  fecharFocoJanela();
+});
+
+// ---------------------------------------------------------------------
+// Importação de Excel
+// ---------------------------------------------------------------------
+let xlsxPromise = null;
+function carregarXLSX(){
+  if(window.XLSX) return Promise.resolve(window.XLSX);
+  if(xlsxPromise) return xlsxPromise;
+  xlsxPromise = new Promise((ok, falha)=>{
+    const s = document.createElement('script');
+    s.src = XLSX_CDN;
+    s.onload = ()=> ok(window.XLSX);
+    s.onerror = ()=>{ xlsxPromise = null; falha(new Error('Falha ao carregar o leitor de Excel.')); };
+    document.head.appendChild(s);
+  });
+  return xlsxPromise;
+}
+// Lê o título de uma coluna: o que ela é e, se for preço, de qual ICMS e tabela.
+function classificaColuna(h){
+  const s = semAcento(h).replace(/\s+/g, ' ');
+  if(!s) return null;
+  if(/^(cod|codigo|cod\.|code|sku|referencia|ref)\b/.test(s) || /^c[oó]d/.test(s)) return { tipo:'code' };
+  if(/^(descri|produto|nome|description|item$)/.test(s)) return { tipo:'descricao' };
+  if(/^(categ|linha|familia|family|category|grupo)/.test(s)) return { tipo:'cat' };
+  if(/^(cor|color|colour)\b/.test(s)) return { tipo:'cor' };
+  if(/^(un|unid|unidade|unit|um)\b/.test(s)) return { tipo:'unidade' };
+  if(/^ipi\b/.test(s)) return { tipo:'ipi', pct:/%/.test(s) };
+  let icms = null, tier = null;
+  const mI = s.match(/icms\s*(\d{1,2})/) || s.match(/(?:^|[^\d])(\d{1,2})\s*%/);
+  if(mI && ICMS_LIST.indexOf(String(Number(mI[1]))) >= 0) icms = String(Number(mI[1]));
+  const semIcms = s.replace(/icms\s*\d{1,2}\s*%?/g, ' ').replace(/\d{1,2}\s*%/g, ' ');
+  const mT = semIcms.match(/(?:tabela|table|tab|tb|t)\s*\.?\s*([1-9])\b/);
+  if(mT && Number(mT[1]) >= 1 && Number(mT[1]) <= N_TIERS.interna) tier = Number(mT[1]) - 1;
+  const ehPreco = /preco|valor|price|tabela|table|icms/.test(s) || icms !== null || tier !== null;
+  if(!ehPreco) return null;
+  return { tipo:'preco', icms, tier };
+}
+async function lerPlanilha(file){
+  const XLSX = await carregarXLSX();
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type:'array' });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  return XLSX.utils.sheet_to_json(ws, { header:1, raw:true, defval:'' });
+}
+function montaPlano(linhas, nomeArquivo){
+  const alvoIcms = document.getElementById('impIcms').value;
+  const alvoTier = Number(document.getElementById('impTier').value) - 1;
+  // Linha de títulos: a primeira (até a 15ª) que tenha uma coluna de código.
+  let hIdx = -1, cols = [];
+  for(let r = 0; r < Math.min(linhas.length, 15); r++){
+    const c = (linhas[r] || []).map(classificaColuna);
+    if(c.some(x=>x && x.tipo === 'code')){ hIdx = r; cols = c; break; }
+  }
+  if(hIdx < 0) return { erro: t('impNoCode') };
+  const precoCols = [];
+  cols.forEach((c,k)=>{
+    if(c && c.tipo === 'preco'){
+      precoCols.push({ k, icms: c.icms !== null ? c.icms : alvoIcms, tier: c.tier !== null ? c.tier : alvoTier });
+    }
+  });
+  if(!precoCols.length) return { erro: t('impNoPrice') };
+  const idx = (tipo)=> cols.findIndex(c=>c && c.tipo === tipo);
+  const iCode = idx('code'), iDesc = idx('descricao'), iCat = idx('cat'), iCor = idx('cor'), iUn = idx('unidade'), iIpi = idx('ipi');
+  const ipiPct = iIpi >= 0 && cols[iIpi].pct;
+
+  const mapa = {};            // code -> alterações
+  let ignoradas = 0, precos = 0;
+  for(let r = hIdx + 1; r < linhas.length; r++){
+    const L = linhas[r] || [];
+    let code = L[iCode];
+    if(typeof code === 'number') code = String(Math.round(code) === code ? code : code);
+    code = String(code == null ? '' : code).trim();
+    if(!code){ if(L.some(v=>String(v).trim() !== '')) ignoradas++; continue; }
+    const m = mapa[code] || (mapa[code] = { code, precos:{} });
+    if(iDesc >= 0 && String(L[iDesc]).trim()) m.descricao = String(L[iDesc]).trim();
+    if(iCat  >= 0 && String(L[iCat]).trim())  m.cat = String(L[iCat]).trim();
+    if(iCor  >= 0 && String(L[iCor]).trim())  m.cor = String(L[iCor]).trim();
+    if(iUn   >= 0 && String(L[iUn]).trim())   m.unidade = String(L[iUn]).trim();
+    if(iIpi  >= 0 && String(L[iIpi]).trim() !== ''){
+      const raw = L[iIpi];
+      let v = parseNum(raw);
+      if(v !== null && !Number.isNaN(v)){
+        if(typeof raw === 'string' && /%/.test(raw)) v = v / 100;
+        else if(ipiPct || v >= 1) v = v / 100;
+        m.ipi = v;
+      }
+    }
+    let invalida = false;
+    precoCols.forEach(pc=>{
+      const raw = L[pc.k];
+      if(raw === '' || raw === null || raw === undefined) return;   // vazio não apaga
+      const v = parseNum(raw);
+      if(v === null) return;
+      if(Number.isNaN(v) || v < 0){ invalida = true; return; }
+      m.precos[pc.icms] = m.precos[pc.icms] || {};
+      m.precos[pc.icms][pc.tier] = Math.round(v * 10000) / 10000;
+      precos++;
+    });
+    if(invalida){ ignoradas++; m.invalida = true; }
+  }
+  // Código novo sem nenhum dado aproveitável (só preço inválido) não vira item.
+  Object.keys(mapa).forEach(c=>{
+    const m = mapa[c];
+    const temDado = Object.keys(m.precos).length || ['descricao','cat','cor','unidade','ipi'].some(k=>m[k] !== undefined);
+    if(!temDado && !PRODUCTS.some(p=>p.code === c) && m.invalida) delete mapa[c];
+  });
+  const codes = Object.keys(mapa);
+  const existentes = codes.filter(c=> PRODUCTS.some(p=>p.code === c));
+  const novos = codes.filter(c=> !PRODUCTS.some(p=>p.code === c));
+  // Resumo por ICMS: "ICMS 18% (tabelas 1, 2, 3)".
+  const porIcms = {};
+  precoCols.forEach(pc=>{
+    const l = porIcms[pc.icms] || (porIcms[pc.icms] = []);
+    if(l.indexOf(pc.tier + 1) < 0) l.push(pc.tier + 1);
+  });
+  const rotulos = Object.keys(porIcms).sort((a,b)=>b-a).map(ic=>
+    'ICMS ' + ic + '% (' + t('tableCol').toLowerCase() + ' ' + porIcms[ic].sort().join(', ') + ')');
+  return { arquivo:nomeArquivo, mapa, existentes, novos, precos, ignoradas, rotulos };
+}
+function renderImportPreview(){
+  const box = document.getElementById('impPreview');
+  const plan = state.importPlan;
+  if(!plan){ box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  if(plan.lendo){ box.innerHTML = '<h5>'+escHtml(t('impReading'))+'</h5>'; return; }
+  if(plan.erro){
+    box.innerHTML = '<h5 class="ip-warn">'+escHtml(plan.erro)+'</h5>'
+      + '<button class="btn btn-ghost" type="button" id="impCancel">'+escHtml(t('impCancel'))+'</button>';
+  } else {
+    box.innerHTML = '<h5>'+escHtml(t('impPrevTitle')(plan.arquivo))+'</h5><ul>'
+      + '<li>'+escHtml(t('impPrevCols')(plan.rotulos.join(' · ')))+'</li>'
+      + '<li>'+escHtml(t('impPrevItems')(plan.existentes.length, plan.novos.length))+'</li>'
+      + '<li>'+escHtml(t('impPrevPrices')(plan.precos))+'</li>'
+      + (plan.ignoradas ? '<li class="ip-warn">'+escHtml(t('impPrevSkip')(plan.ignoradas))+'</li>' : '')
+      + '</ul>'
+      + (plan.novos.length ? '<div class="ip-list"><b>'+escHtml(t('impPrevNew'))+'</b> '
+          + escHtml(plan.novos.slice(0, 60).join(', ')) + (plan.novos.length > 60 ? ' …' : '') + '</div>' : '')
+      + '<div class="admin-actions">'
+      + '<button class="btn btn-primary" type="button" id="impApply"'+(plan.precos || plan.novos.length ? '' : ' disabled')+'>'+escHtml(t('impApply'))+'</button>'
+      + '<button class="btn btn-ghost" type="button" id="impCancel">'+escHtml(t('impCancel'))+'</button></div>';
+  }
+  const c = document.getElementById('impCancel');
+  if(c) c.onclick = ()=>{ state.importPlan = null; renderImportPreview(); };
+  const a = document.getElementById('impApply');
+  if(a) a.onclick = aplicarImportacao;
+}
+async function aplicarImportacao(){
+  const plan = state.importPlan;
+  if(!plan || plan.erro) return;
+  const btn = document.getElementById('impApply');
+  if(btn) btn.disabled = true;
+  try{
+    let proxOrdem = PRODUCTS.reduce((m,p)=>Math.max(m, p.ordem), 0) + 1;
+    const gravar = [];
+    Object.keys(plan.mapa).forEach(code=>{
+      const m = plan.mapa[code];
+      const atual = PRODUCTS.find(p=>p.code === code);
+      const p = atual ? JSON.parse(JSON.stringify(atual))
+                      : normProduct({ code, cat: m.cat || t('newItemCat'), ordem: proxOrdem++ });
+      ['descricao','cat','cor','unidade','ipi'].forEach(k=>{ if(m[k] !== undefined) p[k] = m[k]; });
+      Object.keys(m.precos).forEach(ic=>{
+        Object.keys(m.precos[ic]).forEach(i=>{ p.precos[ic][Number(i)] = m.precos[ic][i]; });
+      });
+      gravar.push(p);
+    });
+    await salvarProdutos(gravar);
+    await carregar();
+    const msg = t('impSaved')(plan.precos, plan.novos.length);
+    state.importPlan = null;
+    renderImportPreview();
+    showAdminMsg(msg, true);
+    toast('<span>' + escHtml(msg) + '</span>');
+    render();
+  }catch(err){
+    if(btn) btn.disabled = false;
+    showAdminMsg(t('saveFail')(describeError(err)), false);
+  }
+}
+document.getElementById('impFile').addEventListener('change', async (e)=>{
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if(!file) return;
+  showAdminMsg('', true);
+  state.importPlan = { lendo:true };
+  renderImportPreview();
+  try{
+    const linhas = await lerPlanilha(file);
+    state.importPlan = montaPlano(linhas, file.name);
+  }catch(err){
+    console.warn(err);
+    state.importPlan = { erro: t('impFail') + ' ' + describeError(err) };
+  }
+  renderImportPreview();
+});
+// Modelo: a planilha completa, já com o que está cadastrado.
+document.getElementById('modelBtn').onclick = async ()=>{
+  try{
+    const XLSX = await carregarXLSX();
+    const cab = ['Código','Descrição','Categoria','Cor','Unidade','IPI (%)'];
+    const ordemIcms = ICMS_LIST.slice();
+    ordemIcms.forEach(ic=>{ for(let i = 0; i < N_TIERS.interna; i++) cab.push('ICMS ' + ic + '% · Tabela ' + (i+1)); });
+    const aoa = [cab];
+    PRODUCTS.forEach(p=>{
+      const L = [p.code, p.descricao, p.cat, p.cor, p.unidade, p.ipi === null ? '' : Math.round(p.ipi*10000)/100];
+      ordemIcms.forEach(ic=>{ for(let i = 0; i < N_TIERS.interna; i++){ const v = p.precos[ic][i]; L.push(v === null ? '' : v); } });
+      aoa.push(L);
+    });
+    if(!PRODUCTS.length) aoa.push(['EXEMPLO-001','Descrição do item','Geral','','m','']);
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = cab.map((h,k)=>({ wch: k === 1 ? 34 : (k < 6 ? 14 : 20) }));
+    ws['!freeze'] = { xSplit:1, ySplit:1 };
+    const ajuda = XLSX.utils.aoa_to_sheet([
+      ['Como preencher'],
+      ['1. Uma linha por item. A coluna Código é obrigatória; código que não existe entra como item novo.'],
+      ['2. Cada coluna de preço já diz o ICMS e a tabela (ex.: "ICMS 18% · Tabela 1"). Preço com ICMS incluso.'],
+      ['3. Célula vazia não apaga o preço já cadastrado.'],
+      ['4. Tabelas 1 a ' + N_TIERS.representante + ' aparecem para o representante; a Tabela ' + N_TIERS.interna + ' só na versão Interna.'],
+      ['5. Planilha simples também serve: só "Código" e "Preço" — escolha o ICMS e a tabela na tela antes de importar.'],
+      ['6. IPI em %, ex.: 3,25. Descrição, Categoria, Cor e Unidade são opcionais.']
+    ]);
+    ajuda['!cols'] = [{ wch: 110 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Preços');
+    XLSX.utils.book_append_sheet(wb, ajuda, 'Como preencher');
+    XLSX.writeFile(wb, 'modelo-tabela-precos-fiorella.xlsx');
+  }catch(err){
+    showAdminMsg(t('impFail') + ' ' + describeError(err), false);
+  }
+};
+
+function showAdminMsg(msg, ok){
+  const el = document.getElementById('adminMsg');
+  el.textContent = msg;
+  el.className = 'admin-msg ' + (ok ? 'ok' : 'err');
+}
+
+// ---------------------------------------------------------------------
+// Controles
+// ---------------------------------------------------------------------
+document.querySelectorAll('#langToggle button').forEach(btn=>{
+  btn.onclick = ()=>{
+    document.querySelectorAll('#langToggle button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    state.lang = btn.dataset.val;
+    document.documentElement.lang = state.lang === 'en' ? 'en' : 'pt-BR';
+    render();
+    renderImportPreview();
+  };
+});
+
+const pwModal = document.getElementById('pwModal');
+document.getElementById('pwCancel').onclick = ()=>{ pwModal.hidden = true; };
+async function setAudience(val){
+  if(val === state.audience) return;
+  if(val === 'representante' && contaEdicoes() > 0){
+    if(!(await confirmar(t('editDiscardAsk')))) return;
+    state.edits = {}; state.removals = {};
+  }
+  state.audience = val;
+  state.cats = {};
+  if(val !== 'interna') state.editOn = false;
+  render();
+}
+document.querySelectorAll('#audienceSeg button').forEach(btn=>{
+  btn.onclick = ()=>{
+    if(btn.dataset.val === 'interna' && !INTERNA_OK){ pwModal.hidden = false; return; }
+    setAudience(btn.dataset.val);
+  };
+});
+document.querySelectorAll('#icmsSeg button').forEach(btn=>{
+  btn.onclick = ()=>{ state.icms = btn.dataset.val; render(); };
+});
+document.getElementById('searchInput').addEventListener('input', (e)=>{ state.search = e.target.value; render(); });
+
+document.getElementById('quoteToggle').onclick = ()=>{ state.quoteOpen = !state.quoteOpen; renderControls(); };
+document.getElementById('feedToggle').onclick = ()=>{ state.feedOpen = !state.feedOpen; renderControls(); };
+document.getElementById('quoteClient').addEventListener('input', (e)=>{ state.quoteClient = e.target.value; });
+document.getElementById('selNoneBtn').onclick = ()=>{ state.selRows = {}; state.rowCol = {}; render(); };
+
+document.getElementById('editChk').onchange = async (e)=>{
+  if(!e.target.checked && contaEdicoes() > 0){
+    if(!(await confirmar(t('editDiscardAsk')))){ e.target.checked = true; return; }
+    state.edits = {}; state.removals = {};
+  }
+  state.editOn = !!e.target.checked;
+  render();
+};
+document.getElementById('editSaveBtn').onclick = salvarEdicoes;
+document.getElementById('editDiscardBtn').onclick = async ()=>{
+  if(!(await confirmar(t('editDiscardAsk')))) return;
+  state.edits = {}; state.removals = {};
+  render();
+};
+window.addEventListener('beforeunload', (ev)=>{
+  if(contaEdicoes() > 0){ ev.preventDefault(); ev.returnValue = ''; }
+});
+
+document.getElementById('condSaveBtn').onclick = async ()=>{
+  const btn = document.getElementById('condSaveBtn');
+  ['vigencia','prazo_pgto','frete','impostos_inclusos','impostos_a_incluir','obs'].forEach(k=>{
+    META[k] = document.getElementById('cond-' + k).value.trim();
+  });
+  btn.disabled = true;
+  try{
+    await salvarMeta();
+    showAdminMsg(t('condSaved'), true);
+    render();
+  }catch(err){
+    showAdminMsg(t('saveFail')(describeError(err)), false);
+  }finally{ btn.disabled = false; }
+};
+
+// PDF (impressão)
+function imprimir(){ setTimeout(()=>{ window.print(); }, 80); }
+document.getElementById('pdfFullBtn').onclick = ()=>{
+  state.tableMode = false;
+  render();
+  if(!document.querySelector('#content table.price-table')){ window.alert(t('pdfFullEmpty')); return; }
+  imprimir();
+};
+document.getElementById('pdfBtn').onclick = ()=>{
+  if(selectedRowCount() === 0){ window.alert(t('pdfEmpty')); return; }
+  state.tableMode = true;
+  render();
+  imprimir();
+};
+document.getElementById('quoteBtn').onclick = ()=>{
+  if(selectedRowCount() === 0){ window.alert(t('quoteEmpty')); return; }
+  state.quoteMode = true;
+  render();
+  imprimir();
+};
+window.addEventListener('afterprint', ()=>{
+  if(state.quoteMode || state.tableMode){ state.quoteMode = false; state.tableMode = false; render(); }
+});
+// O Fiorella UI troca o tema; a tabela remede o header.
+document.addEventListener('fiorella:theme', scheduleFitTablesToScreen);
+
+// Quem entra com acesso total já cai na versão Interna.
+if(INTERNA_OK){ state.audience = 'interna'; }
+render();
+</script>
+</body>
+</html>
