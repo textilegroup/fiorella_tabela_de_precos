@@ -1297,7 +1297,46 @@ tr.row-removida td.adm-col{opacity:1; text-decoration:none;}
 button.foco-voltar{background:var(--card) !important; color:var(--wine-ink) !important; border-color:var(--wine-ink) !important;}
 button.foco-voltar:hover{background:var(--wine) !important; color:#fff !important; border-color:var(--wine) !important;}
 
+/* ===== Tributação 2027 (CBS/IBS) ao lado da atual ===== */
+.price-table tr.ano-row th{padding-top:6px; padding-bottom:3px; border-bottom:0;}
+.price-table tr.ano-row th.ano-vazio{border-bottom:0;}
+.price-table th.ano-head{
+  text-align:center; font-size:9.5px; font-weight:800; letter-spacing:.07em;
+  border-bottom:2px solid var(--wine) !important; color:var(--wine-ink);
+}
+.price-table th.ano-head.ano-2027{border-bottom-color:var(--s3) !important; color:var(--s3);
+  background:color-mix(in srgb, var(--s3) 7%, transparent);}
+.price-table th.ano27{background:color-mix(in srgb, var(--s3) 5%, transparent);}
+.price-table tbody td.ano27{background:color-mix(in srgb, var(--s3) 5%, transparent);}
+.price-table tbody tr:nth-child(even) td.ano27{background:color-mix(in srgb, var(--s3) 8%, transparent);}
+.price-table .grupo-ini{border-left:1px solid var(--line);}
+.price-table th.ano-head.ano-2027, .price-table .ano27.grupo-ini{border-left:2px solid color-mix(in srgb, var(--s3) 45%, transparent);}
+.price-table th.cbs-col{min-width:62px;}
+td.cbs-col{font-size:11px !important; color:var(--s3) !important;}
+.ano-tag{display:inline-block; margin-left:6px; padding:0 5px; border-radius:4px; font-size:9px; font-weight:800;
+  letter-spacing:.04em; vertical-align:1px; background:var(--chip); color:var(--ink-2); border:1px solid var(--line);}
+.ano-tag-2027{color:var(--s3); border-color:color-mix(in srgb, var(--s3) 40%, transparent);}
+.ft-precos{display:flex; flex-direction:column; align-items:flex-end; gap:2px;}
+.ft-precos .ft-ano{font-size:11px; font-weight:800; letter-spacing:.05em; margin-right:8px; color:var(--ink-3); vertical-align:3px;}
+.ft-precos .ft-27{color:var(--s3);}
+.ft-precos .ft-27 .ft-ano{color:var(--s3);}
+.foco-cbs{padding:10px 18px 14px; font-size:12.5px; font-weight:650; color:var(--s3); border-top:1px solid var(--line);}
+@media print{
+  .price-table th.ano-head{font-size:8px; padding:1px 4px !important; color:#B5121B !important;}
+  .price-table th.ano-head.ano-2027{color:#1F5F8B !important; border-bottom-color:#1F5F8B !important;}
+  .price-table tbody td.ano27, .price-table th.ano27{background:#EEF4F9 !important; -webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  td.cbs-col{color:#1F5F8B !important; font-size:9px !important;}
+}
+@media print{
+  body.print-ambas .price-table tbody td{font-size:9.5px; padding:1px 3px;}
+  body.print-ambas td.price{font-size:10px;}
+  body.print-ambas .price-table thead th{font-size:7.5px; padding:1.4px 3px;}
+  body.print-ambas td.desc-cell{font-size:8.5px;}
+  body.print-ambas .col-pick{display:none !important;}
+}
+
 </style>
+<style id="pageSize"></style>
 </head>
 <body>
 
@@ -1465,6 +1504,12 @@ button.foco-voltar:hover{background:var(--wine) !important; color:#fff !importan
             <label class="field"><span class="field-label" id="txt-condInc2">Impostos a incluir</span><input class="input-box" id="cond-impostos_a_incluir" maxlength="120"></label>
             <label class="field"><span class="field-label" id="txt-condObs">Observação</span><input class="input-box" id="cond-obs" maxlength="200"></label>
           </div>
+          <span class="field-label" id="txt-condTaxas" style="display:block;margin:2px 0 5px">Taxas da reforma (%)</span>
+          <div class="cond-grid cond-taxas">
+            <label class="field"><span class="field-label">PIS/COFINS 2026</span><input class="input-box" id="cond-taxa_pis" inputmode="decimal" placeholder="9,25"></label>
+            <label class="field"><span class="field-label">CBS 2027</span><input class="input-box" id="cond-taxa_cbs" inputmode="decimal" placeholder="11,2"></label>
+            <label class="field"><span class="field-label">IBS 2027</span><input class="input-box" id="cond-taxa_ibs" inputmode="decimal" placeholder="0,1"></label>
+          </div>
           <button class="btn btn-primary" id="condSaveBtn" type="button"><span id="txt-condSave">Salvar condições</span></button>
         </div>
       </div>
@@ -1515,6 +1560,15 @@ button.foco-voltar:hover{background:var(--wine) !important; color:#fff !importan
           <button data-val="12">12%</button>
           <button data-val="7">7%</button>
           <button data-val="4">4%</button>
+        </div>
+      </div>
+      <!-- Reforma tributária: a tabela 2027 (CBS/IBS) ao lado da atual, na mesma linha -->
+      <div class="field">
+        <span class="field-label" id="txt-tribLabel">Tributação</span>
+        <div class="segmented" id="tribSeg">
+          <button data-val="2026" class="active">Impostos 2026</button>
+          <button data-val="2027">Impostos 2027</button>
+          <button data-val="ambas">Ambas</button>
         </div>
       </div>
     </div>
@@ -1574,6 +1628,14 @@ button.foco-voltar:hover{background:var(--wine) !important; color:#fff !importan
           <span id="txt-focoIcmsLabel">ICMS</span>
           <div class="segmented" id="focoIcms"></div>
         </div>
+        <div class="foco-icms-campo">
+          <span id="txt-focoTribLabel">Tributação</span>
+          <div class="segmented" id="focoTrib">
+            <button type="button" data-val="2026" class="active">2026</button>
+            <button type="button" data-val="2027">2027</button>
+            <button type="button" data-val="ambas">Ambas</button>
+          </div>
+        </div>
       </div>
       <div class="foco-lim"><div class="foco-chosen" id="focoChosen" hidden></div></div>
     </div>
@@ -1592,7 +1654,7 @@ button.foco-voltar:hover{background:var(--wine) !important; color:#fff !importan
   </div>
 </div>
 
-<script id="app-data" type="application/json">{"icms": ["18", "12", "7", "4"], "tiers": {"representante": 4, "interna": 5}, "meta": {"vigencia": "", "frete": "", "impostos_inclusos": "ICMS, PIS/COFINS", "impostos_a_incluir": "IPI, quando incidir", "prazo_pgto": "", "obs": ""}}</script>
+<script id="app-data" type="application/json">{"icms": ["18", "12", "7", "4"], "tiers": {"representante": 4, "interna": 5}, "taxas": {"pis": 0.0925, "cbs": 0.112, "ibs": 0.001}, "meta": {"vigencia": "", "frete": "", "impostos_inclusos": "ICMS, PIS/COFINS", "impostos_a_incluir": "IPI, quando incidir", "prazo_pgto": "", "obs": ""}}</script>
 <script type="module">
 // =====================================================================
 // Fiorella — Tabela de Preços
@@ -1727,6 +1789,8 @@ await carregar();
 const state = {
   audience: 'representante',
   icms: '18',
+  // Tributação em exibição: '2026' (ICMS + PIS/COFINS), '2027' (ICMS + CBS/IBS) ou 'ambas'
+  trib: '2026',
   cats: {},
   search: '',
   lang: 'pt',
@@ -1827,7 +1891,15 @@ const I18N = {
     saveFail:(d)=> "Falha ao salvar: " + d,
     setupMissing:"<b>Banco ainda não preparado.</b> A tabela de preços Fiorella ainda não existe no Supabase. Rode o script <code>supabase_fiorella_precos.sql</code> uma vez e recarregue a página.",
     setupError:(d)=> "<b>Não foi possível carregar os preços.</b> Verifique a conexão e recarregue. Detalhe: " + d,
-    newItemCat:"Geral"
+    newItemCat:"Geral",
+    tribLabel:"Tributação", trib2026:"Impostos 2026", trib2027:"Impostos 2027", tribAmbas:"Ambas",
+    trib2026Tag:"2026 · ICMS + PIS/COFINS", trib2027Tag:"2027 · ICMS + CBS/IBS", tribAmbasTag:"2026 e 2027",
+    cbsCol:"CBS + IBS",
+    cbsTip:"CBS e IBS (reforma tributária 2027) não estão no preço 2027: são cobrados à parte, sobre (preço − ICMS), como o IPI.",
+    cbsTipCurto:"à parte, sobre (preço − ICMS)",
+    trib2027Label:"Tributação 2027 (CBS/IBS)",
+    trib2027Nota:(cbs,ibs,pis)=> "Preço 2027 = preço atual sem PIS/COFINS (" + pis + "), com o ICMS recalculado. CBS " + cbs + " e IBS " + ibs + " cobrados à parte, sobre (preço − ICMS).",
+    condTaxas:"Taxas da reforma (%) — PIS/COFINS 2026 · CBS 2027 · IBS 2027"
   },
   en:{
     title:"Price List", subtitle:"Fiorella Brasil",
@@ -1906,7 +1978,15 @@ const I18N = {
     saveFail:(d)=> "Save failed: " + d,
     setupMissing:"<b>Database not set up yet.</b> The Fiorella price table does not exist in Supabase yet. Run <code>supabase_fiorella_precos.sql</code> once and reload.",
     setupError:(d)=> "<b>Could not load prices.</b> Check the connection and reload. Detail: " + d,
-    newItemCat:"Geral"
+    newItemCat:"Geral",
+    tribLabel:"Taxes", trib2026:"2026 taxes", trib2027:"2027 taxes", tribAmbas:"Both",
+    trib2026Tag:"2026 · ICMS + PIS/COFINS", trib2027Tag:"2027 · ICMS + CBS/IBS", tribAmbasTag:"2026 and 2027",
+    cbsCol:"CBS + IBS",
+    cbsTip:"CBS and IBS (2027 tax reform) are not in the 2027 price: they are charged separately, on (price − ICMS), like IPI.",
+    cbsTipCurto:"charged separately, on (price − ICMS)",
+    trib2027Label:"2027 taxes (CBS/IBS)",
+    trib2027Nota:(cbs,ibs,pis)=> "2027 price = current price without PIS/COFINS (" + pis + "), ICMS recalculated. CBS " + cbs + " and IBS " + ibs + " charged separately, on (price − ICMS).",
+    condTaxas:"Reform rates (%) — PIS/COFINS 2026 · CBS 2027 · IBS 2027"
   }
 };
 function t(key){ return I18N[state.lang][key]; }
@@ -1946,6 +2026,45 @@ function parseNum(v){
 function semAcento(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(); }
 function nTiers(){ return N_TIERS[state.audience === 'interna' ? 'interna' : 'representante']; }
 function tierLabel(i){ return t('tableCol') + ' ' + (i+1); }
+
+// ---------------------------------------------------------------------
+// Reforma tributária 2027 (CBS/IBS)
+// O preço 2027 sai do preço atual, sem custo: tira-se ICMS e PIS/COFINS do
+// preço de 2026 (PIS/COFINS sobre preço − ICMS) e recompõe-se só com o ICMS,
+// que em 2027 incide também sobre CBS/IBS. CBS e IBS ficam FORA do preço e
+// são cobrados à parte, sobre (preço − ICMS), como o IPI — mesma regra da
+// planilha "Coeficiente CBS-IBS" usada na tabela 2027 da Wendell:
+//   líquido  = P2026 × (1 − (icms + pis × (1 − icms)))
+//   icmsEf   = icms × (1 + c) / (1 + icms × c),  c = CBS + IBS
+//   P2027    = líquido / (1 − icmsEf)
+// ---------------------------------------------------------------------
+const TAXA_PADRAO = { pis: CFG.taxas.pis, cbs: CFG.taxas.cbs, ibs: CFG.taxas.ibs };
+function taxa(k){
+  const v = parseNum(META['taxa_' + k]);
+  return (v === null || Number.isNaN(v)) ? TAXA_PADRAO[k] : v / 100;
+}
+function cbsIbs(){ return taxa('cbs') + taxa('ibs'); }
+function preco2027(v, icmsStr){
+  if(v === null || v === undefined || isNaN(v)) return null;
+  const i = Number(icmsStr) / 100, pis = taxa('pis'), c = cbsIbs();
+  const liquido = v * (1 - (i + pis * (1 - i)));
+  const icmsEf = i * (1 + c) / (1 + i * c);
+  if(1 - icmsEf <= 0.0001) return null;
+  return Math.round(liquido / (1 - icmsEf) * 100) / 100;
+}
+function anosVisiveis(){ return state.trib === 'ambas' ? ['2026','2027'] : [state.trib]; }
+// Coluna = tabela + ano: '0'..'4' é 2026, 'c0'..'c4' é 2027.
+function colKey(ano, i){ return (ano === '2027' ? 'c' : '') + i; }
+function colAno(key){ return String(key).charAt(0) === 'c' ? '2027' : '2026'; }
+function colIdx(key){ return Number(String(key).replace('c', '')); }
+function precoAno(p, icms, i, ano){
+  const v = precoSalvo(p, icms, i);
+  return ano === '2027' ? preco2027(v, icms) : v;
+}
+function precoCol(p, key){ return precoAno(p, state.icms, colIdx(key), colAno(key)); }
+function colLabel(key){
+  return (state.trib === 'ambas' || colAno(key) === '2027' ? colAno(key) + ' · ' : '') + tierLabel(colIdx(key));
+}
 function isInterna(){ return state.audience === 'interna'; }
 function editAtivo(){ return isInterna() && PODE_ALIMENTAR && state.editOn && !state.quoteMode && !state.tableMode; }
 
@@ -2011,11 +2130,10 @@ async function confirmar(msg){
 // ---------------------------------------------------------------------
 function rowColOf(code){
   const v = state.rowCol[code];
-  const n = nTiers();
-  if(v !== undefined && Number(v) < n) return String(v);
-  return '0';
+  if(v !== undefined && colIdx(v) < nTiers()) return String(v);
+  return colKey(anosVisiveis()[0], 0);
 }
-function priceForRow(p){ return precoSalvo(p, state.icms, Number(rowColOf(p.code))); }
+function priceForRow(p){ return precoCol(p, rowColOf(p.code)); }
 function colPickBtn(col, codes){
   const cheio = codes.length > 0 && codes.every(c => state.selRows[c] && rowColOf(c) === String(col));
   return '<button class="col-pick'+(cheio?' on':'')+'" type="button" data-col="'+col+'"'
@@ -2223,6 +2341,12 @@ function applyStaticTexts(){
   set('txt-btn-viewItem', t('viewItem'));
   set('txt-filtersTitle', t('filtersTitle'));
   set('txt-icmsLabel', t('icmsLabel'));
+  set('txt-tribLabel', t('tribLabel'));
+  set('txt-focoTribLabel', t('tribLabel'));
+  document.querySelectorAll('#tribSeg button, #focoTrib button').forEach(b=>{
+    b.textContent = b.dataset.val === 'ambas' ? t('tribAmbas') : (b.dataset.val === '2027' ? t('trib2027') : t('trib2026'));
+  });
+  set('txt-condTaxas', t('condTaxas'));
   set('txt-categoryLabel', t('categoryLabel'));
   set('txt-searchLabel', t('searchLabel'));
   document.getElementById('searchInput').placeholder = t('searchPlaceholder');
@@ -2308,6 +2432,7 @@ function renderControls(){
   });
   document.getElementById('txt-btn-int').classList.toggle('locked', !INTERNA_OK);
   document.querySelectorAll('#icmsSeg button').forEach(b=> b.classList.toggle('active', b.dataset.val === state.icms));
+  document.querySelectorAll('#tribSeg button, #focoTrib button').forEach(b=> b.classList.toggle('active', b.dataset.val === state.trib));
   document.querySelectorAll('#viewModeSeg button').forEach(b=>{
     b.classList.toggle('active', b.dataset.val === (state.focoOn ? 'item' : 'tabela'));
   });
@@ -2317,7 +2442,7 @@ function renderControls(){
     renderCollapse('feed', state.feedOpen, t('feedInfo')(PRODUCTS.length, contaPrecos()));
     document.getElementById('editChk').checked = !!state.editOn;
     // As condições só são reescritas quando o campo não está em uso.
-    ['vigencia','prazo_pgto','frete','impostos_inclusos','impostos_a_incluir','obs'].forEach(k=>{
+    ['vigencia','prazo_pgto','frete','impostos_inclusos','impostos_a_incluir','obs','taxa_pis','taxa_cbs','taxa_ibs'].forEach(k=>{
       const inp = document.getElementById('cond-' + k);
       if(inp && document.activeElement !== inp) inp.value = META[k] || '';
     });
@@ -2376,6 +2501,13 @@ function render(){
   const n = nTiers();
   const tiers = Array.from({length:n}, (_,i)=>i);
   const icms = state.icms;
+  const anos = anosVisiveis();
+  const tem2027 = anos.indexOf('2027') >= 0;
+  // Colunas de preço: cada ano com as suas tabelas, lado a lado, na mesma linha.
+  const cols = [];
+  anos.forEach(ano=> tiers.forEach(i=> cols.push({ ano, i, key: colKey(ano, i), first: i === 0 })));
+  const quote2027 = quote && rows0().some(p=> state.selRows[p.code] && colAno(rowColOf(p.code)) === '2027');
+  function rows0(){ return linhasDaVersao(); }
 
   let rows = todas;
   if(soMarcados){
@@ -2392,6 +2524,12 @@ function render(){
   const showCor  = todas.some(p=>p.cor);
   const showUn   = todas.some(p=>p.unidade);
   const showIpi  = editando || todas.some(p=>p.ipi !== null);
+  const showCbs  = quote ? quote2027 : tem2027;
+  // Com as duas tributações lado a lado a folha vira paisagem.
+  const ambasNoPapel = !quote && state.trib === 'ambas';
+  document.body.classList.toggle('print-ambas', ambasNoPapel);
+  document.getElementById('pageSize').textContent = ambasNoPapel ? '@page{size:A4 landscape; margin:7mm;}' : '';
+  const tribTxt  = state.trib === 'ambas' ? t('tribAmbasTag') : (state.trib === '2027' ? t('trib2027Tag') : t('trib2026Tag'));
 
   const grouped = {};
   rows.forEach(p=>{ (grouped[p.cat] = grouped[p.cat] || []).push(p); });
@@ -2406,11 +2544,12 @@ function render(){
     const cli = (state.quoteClient||'').trim();
     document.getElementById('printSummary').innerHTML =
       t('quoteDocTitle') + ' &nbsp;<span class="icms-badge">ICMS ' + icms + '%</span>&nbsp;'
+      + (quote2027 ? ' · ' + t('trib2027Tag') : '')
       + (cli ? ' · ' + t('quoteClientPrefix') + ' ' + escHtml(cli) : '') + ' · ' + hoje;
   } else {
     document.getElementById('printSummary').innerHTML =
       t('title') + ' &nbsp;<span class="icms-badge">ICMS ' + icms + '%</span>&nbsp; · '
-      + modTxt + vig + ' · ' + hoje
+      + modTxt + ' · ' + tribTxt + vig + ' · ' + hoje
       + (state.tableMode ? ' · ' + rows.length + ' ' + t('selectedSuffix') : '');
   }
 
@@ -2430,7 +2569,18 @@ function render(){
 
       const table = document.createElement('table');
       table.className = 'price-table' + (quote ? ' quote-only' : '');
-      let thead = '<thead><tr>';
+      let thead = '<thead>';
+      // Linha de grupo: diz de que tributação é cada bloco de tabelas.
+      if(!quote && tem2027){
+        const nEsq = (showAdm ? 1 : 0) + 1 + (showDesc ? 1 : 0) + (showCor ? 1 : 0) + (showUn ? 1 : 0);
+        thead += '<tr class="ano-row"><th colspan="'+nEsq+'" class="ano-vazio"></th>';
+        anos.forEach(ano=>{
+          thead += '<th colspan="'+n+'" class="ano-head ano-'+ano+'">'
+                +  (ano === '2027' ? t('trib2027Tag') : t('trib2026Tag')) + '</th>';
+        });
+        thead += '<th colspan="'+((showIpi ? 1 : 0) + (showCbs ? 1 : 0))+'" class="ano-vazio"></th></tr>';
+      }
+      thead += '<tr>';
       if(showAdm) thead += '<th class="adm-col no-print"></th>';
       thead += '<th class="left code-col">'+t('codeCol')+'</th>';
       if(showDesc) thead += '<th class="left desc-col">'+t('descCol')+'</th>';
@@ -2439,13 +2589,16 @@ function render(){
       if(quote){
         thead += '<th>'+t('priceCol')+'</th>';
       } else {
-        tiers.forEach(i=>{
-          thead += '<th>' + (editando ? '' : colPickBtn(i, codigosEmTela.filter(c=>{
-                     const p = PRODUCTS.find(x=>x.code === c); return p && precoSalvo(p, icms, i) !== null; })))
-                +  tierLabel(i) + '</th>';
+        cols.forEach(c=>{
+          const podeMarcar = !(editando && c.ano === '2026');
+          thead += '<th class="'+(c.ano === '2027' ? 'ano27' : '')+(c.first && tem2027 ? ' grupo-ini' : '')+'">'
+                +  (podeMarcar ? colPickBtn(c.key, codigosEmTela.filter(code=>{
+                     const p = PRODUCTS.find(x=>x.code === code); return p && precoCol(p, c.key) !== null; })) : '')
+                +  tierLabel(c.i) + '</th>';
         });
       }
       if(showIpi) thead += '<th class="ipi-col">'+t('ipiCol')+'</th>';
+      if(showCbs) thead += '<th class="ipi-col cbs-col" title="'+escAttr(t('cbsTip'))+'">'+t('cbsCol')+'</th>';
       thead += '</tr></thead>';
       table.innerHTML = thead;
 
@@ -2463,23 +2616,29 @@ function render(){
         if(showCor)  tds += '<td class="color-cell">'+escHtml(p.cor || '—')+'</td>';
         if(showUn)   tds += '<td class="un-cell">'+escHtml(p.unidade || '—')+'</td>';
         if(quote){
-          tds += '<td class="price">'+fmtBRL(priceForRow(p))+'</td>';
-        } else if(editando){
-          tiers.forEach(i=>{
-            const orig = precoSalvo(p, icms, i), v = editVal(p, icms, i);
-            const changed = !(v === orig || (v !== null && orig !== null && Math.abs(v-orig) < 1e-9));
-            tds += '<td class="price edit-cell"><input class="price-in'+(changed?' changed':'')+'" inputmode="decimal"'
-                +  ' data-code="'+escAttr(p.code)+'" data-kind="preco" data-i="'+i+'" value="'+fmtInput(v)+'"'
-                +  ' placeholder="—" aria-label="'+escAttr(p.code+' '+tierLabel(i))+'"></td>';
-          });
+          const k = rowColOf(p.code);
+          tds += '<td class="price">'+fmtBRL(priceForRow(p))
+              +  (quote2027 ? '<span class="ano-tag ano-tag-'+colAno(k)+'">'+colAno(k)+'</span>' : '') + '</td>';
         } else {
-          tiers.forEach(i=>{
-            const v = precoSalvo(p, icms, i);
+          cols.forEach(c=>{
+            const cls = (c.ano === '2027' ? ' ano27' : '') + (c.first && tem2027 ? ' grupo-ini' : '');
+            if(editando && c.ano === '2026'){
+              const i = c.i;
+              const orig = precoSalvo(p, icms, i), v = editVal(p, icms, i);
+            const changed = !(v === orig || (v !== null && orig !== null && Math.abs(v-orig) < 1e-9));
+              tds += '<td class="price edit-cell'+cls+'"><input class="price-in'+(changed?' changed':'')+'" inputmode="decimal"'
+                  +  ' data-code="'+escAttr(p.code)+'" data-kind="preco" data-i="'+i+'" value="'+fmtInput(v)+'"'
+                  +  ' placeholder="—" aria-label="'+escAttr(p.code+' '+tierLabel(i))+'"></td>';
+              return;
+            }
+            const v = precoCol(p, c.key);
             if(v === null){
-              tds += '<td class="price vazio">—</td>';
+              tds += '<td class="price vazio'+cls+'">—</td>';
+            } else if(editando){
+              tds += '<td class="price'+cls+'">' + fmtBRL(v) + '</td>';
             } else {
-              const on = (picked === String(i));
-              tds += '<td class="price pick-cell'+(on?' picked':'')+'" data-code="'+escAttr(p.code)+'" data-col="'+i+'">'
+              const on = (picked === c.key);
+              tds += '<td class="price pick-cell'+cls+(on?' picked':'')+'" data-code="'+escAttr(p.code)+'" data-col="'+c.key+'">'
                   +  fmtBRL(v) + '</td>';
             }
           });
@@ -2495,6 +2654,7 @@ function render(){
             tds += '<td class="ipi ipi-col">'+(p.ipi !== null ? fmtPct(p.ipi) : '—')+'</td>';
           }
         }
+        if(showCbs) tds += '<td class="ipi ipi-col cbs-col" title="'+escAttr(t('cbsTip'))+'">'+fmtPct(cbsIbs())+'</td>';
         tr.innerHTML = tds;
         tbody.appendChild(tr);
       });
@@ -2510,11 +2670,13 @@ function render(){
     ['impostos_inclusos', t('taxIncludedLabel')], ['impostos_a_incluir', t('taxToAddLabel')],
     ['prazo_pgto', t('paymentLabel')], ['obs', t('obsLabel')]
   ].filter(([k])=> META[k] && String(META[k]).trim());
-  if(itens.length && PRODUCTS.length){
+  if((itens.length || showCbs) && PRODUCTS.length){
     const foot = document.createElement('div');
     foot.className = 'footnotes';
     foot.innerHTML = itens.map(([k,l])=>
-      '<div class="footnote-item"><div class="flabel">'+escHtml(l)+'</div><div class="fval">'+escHtml(META[k])+'</div></div>').join('');
+      '<div class="footnote-item"><div class="flabel">'+escHtml(l)+'</div><div class="fval">'+escHtml(META[k])+'</div></div>').join('')
+      + (showCbs ? '<div class="footnote-item"><div class="flabel">'+escHtml(t('trib2027Label'))+'</div><div class="fval">'
+          + escHtml(t('trib2027Nota')(fmtPct(taxa('cbs')), fmtPct(taxa('ibs')), fmtPct(taxa('pis')))) + '</div></div>' : '');
     cont.appendChild(foot);
   }
 
@@ -2531,14 +2693,14 @@ function bindSelection(codigosEmTela){
       ev.stopPropagation();
       const col = btn.dataset.col;
       const comPreco = codigosEmTela.filter(c=>{
-        const p = PRODUCTS.find(x=>x.code === c); return p && precoSalvo(p, state.icms, Number(col)) !== null;
+        const p = PRODUCTS.find(x=>x.code === c); return p && precoCol(p, col) !== null;
       });
       const cheio = comPreco.length > 0 && comPreco.every(c => state.selRows[c] && rowColOf(c) === col);
       comPreco.forEach(c=>{
         if(cheio){ delete state.selRows[c]; delete state.rowCol[c]; }
         else { state.selRows[c] = true; state.rowCol[c] = col; }
       });
-      toastColumn(comPreco.length, tierLabel(Number(col)), cheio);
+      toastColumn(comPreco.length, colLabel(col), cheio);
       render();
     });
   });
@@ -2548,7 +2710,7 @@ function bindSelection(codigosEmTela){
       const already = state.selRows[code] && rowColOf(code) === col;
       if(already){ delete state.selRows[code]; delete state.rowCol[code]; }
       else { state.selRows[code] = true; state.rowCol[code] = col; }
-      toastPick(code, already ? '' : tierLabel(Number(col)), already);
+      toastPick(code, already ? '' : colLabel(col), already);
       render();
     });
   });
@@ -2635,11 +2797,19 @@ function focoFicha(p){
     + '<h2 class="foco-code">'+escHtml(p.code)+'</h2>'
     + (p.descricao ? '<span class="foco-desc" style="display:block;font-size:13px;color:var(--ink-2);margin:2px 0 6px">'+escHtml(p.descricao)+'</span>' : '')
     + '<span class="foco-chips">'+chips+'</span></span></div>';
+  const anos = anosVisiveis();
   for(let i = 0; i < nTiers(); i++){
-    const v = precoSalvo(p, state.icms, i);
+    let precos = '';
+    anos.forEach(ano=>{
+      const v = precoAno(p, state.icms, i, ano);
+      precos += '<span class="ft-price'+(v === null ? ' vazio' : '')+(ano === '2027' ? ' ft-27' : '')+'">'
+             +  (anos.length > 1 || ano === '2027' ? '<span class="ft-ano">'+ano+'</span>' : '') + fmtBRL(v) + '</span>';
+    });
     html += '<div class="foco-tier"><span class="ft-l"><span class="ft-name">'+tierLabel(i)+'</span></span>'
-         +  '<span class="ft-sep" aria-hidden="true"></span>'
-         +  '<span class="ft-price'+(v === null ? ' vazio' : '')+'">'+fmtBRL(v)+'</span></div>';
+         +  '<span class="ft-sep" aria-hidden="true"></span><span class="ft-precos">'+precos+'</span></div>';
+  }
+  if(anos.indexOf('2027') >= 0){
+    html += '<div class="foco-cbs">'+escHtml(t('cbsCol'))+' '+fmtPct(cbsIbs())+' · '+escHtml(t('cbsTipCurto'))+'</div>';
   }
   return html + '</div>';
 }
@@ -2687,7 +2857,7 @@ function atualizaFoco(){
   if(!state.focoOn) return;
   const rows = linhasDaVersao();
   document.getElementById('focoContexto').textContent =
-    t('focoContexto')(isInterna() ? t('int') : t('repr'), state.icms) + (META.vigencia ? ' · ' + META.vigencia : '');
+    t('focoContexto')(isInterna() ? t('int') : t('repr'), state.icms) + ' · ' + (state.trib === 'ambas' ? t('tribAmbasTag') : state.trib === '2027' ? t('trib2027Tag') : t('trib2026Tag')) + (META.vigencia ? ' · ' + META.vigencia : '');
   renderFocoIcms();
   renderFocoChips(rows);
   const corpo = document.getElementById('focoCorpo');
@@ -3036,6 +3206,12 @@ document.querySelectorAll('#audienceSeg button').forEach(btn=>{
 document.querySelectorAll('#icmsSeg button').forEach(btn=>{
   btn.onclick = ()=>{ state.icms = btn.dataset.val; render(); };
 });
+document.querySelectorAll('#tribSeg button').forEach(btn=>{
+  btn.onclick = ()=>{ state.trib = btn.dataset.val; render(); };
+});
+document.querySelectorAll('#focoTrib button').forEach(btn=>{
+  btn.onclick = ()=>{ state.trib = btn.dataset.val; renderControls(); atualizaFoco(); };
+});
 document.getElementById('searchInput').addEventListener('input', (e)=>{ state.search = e.target.value; render(); });
 
 document.getElementById('quoteToggle').onclick = ()=>{ state.quoteOpen = !state.quoteOpen; renderControls(); };
@@ -3063,7 +3239,7 @@ window.addEventListener('beforeunload', (ev)=>{
 
 document.getElementById('condSaveBtn').onclick = async ()=>{
   const btn = document.getElementById('condSaveBtn');
-  ['vigencia','prazo_pgto','frete','impostos_inclusos','impostos_a_incluir','obs'].forEach(k=>{
+  ['vigencia','prazo_pgto','frete','impostos_inclusos','impostos_a_incluir','obs','taxa_pis','taxa_cbs','taxa_ibs'].forEach(k=>{
     META[k] = document.getElementById('cond-' + k).value.trim();
   });
   btn.disabled = true;
